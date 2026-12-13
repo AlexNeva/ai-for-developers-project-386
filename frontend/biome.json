@@ -1,7 +1,14 @@
 {
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "files": {
-    "includes": ["src/**", "vite.config.ts", "!node_modules/**", "!dist/**"]
+    "includes": [
+      "src/**",
+      "vite.config.ts",
+      "vitest.config.ts",
+      "!node_modules/**",
+      "!dist/**",
+      "!coverage/**"
+    ]
   },
   "formatter": {
     "enabled": true,

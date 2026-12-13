@@ -25,3 +25,18 @@ pnpm check   # biome check src vite.config.ts (lint + format + import order)
 ```
 
 See the [Biome rules documentation](https://biomejs.dev/linter/rules/) for the full list of rules and categories.
+
+## Testing
+
+Unit and component tests use [Vitest](https://vitest.dev/) with jsdom and
+[Testing Library](https://testing-library.com/). Configuration lives in
+`vitest.config.ts` (separate from `vite.config.ts`: tests run only with
+`@vitejs/plugin-react`, without the React Compiler babel plugin) and
+`src/test/setup.ts` (registers `@testing-library/jest-dom` matchers).
+Tests are colocated with the code they cover, e.g. `src/App.test.tsx`.
+
+```bash
+pnpm test           # vitest in watch mode
+pnpm test:run       # single run (CI)
+pnpm test:coverage  # single run with v8 coverage report into coverage/
+```

@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "biome lint src vite.config.ts",
-    "format": "biome format --write src vite.config.ts",
-    "check": "biome check src vite.config.ts",
+    "lint": "biome lint src vite.config.ts vitest.config.ts",
+    "format": "biome format --write src vite.config.ts vitest.config.ts",
+    "check": "biome check src vite.config.ts vitest.config.ts",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -19,6 +22,10 @@
     "@babel/core": "^7.29.13",
     "@biomejs/biome": "^2.6.11",
     "@rolldown/plugin-babel": "^0.3.1",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
@@ -27,8 +34,11 @@
     "@vitejs/devtools-rolldown": "^0.8.3",
     "@vitejs/devtools-vite": "^0.8.3",
     "@vitejs/plugin-react": "^6.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "babel-plugin-react-compiler": "^1.0.0",
+    "jsdom": "^31.2.0",
     "typescript": "~7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }
