@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "lint": "biome lint src vite.config.ts",
+    "format": "biome format --write src vite.config.ts",
+    "check": "biome check src vite.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -15,6 +17,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.13",
+    "@biomejs/biome": "^2.6.11",
     "@rolldown/plugin-babel": "^0.3.1",
     "@types/babel__core": "^7.20.5",
     "@types/node": "^26.6.6",
@@ -25,7 +28,6 @@
     "@vitejs/devtools-vite": "^0.8.3",
     "@vitejs/plugin-react": "^6.3.0",
     "babel-plugin-react-compiler": "^1.0.0",
-    "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"
   }

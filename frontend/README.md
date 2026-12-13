@@ -1,6 +1,6 @@
 # React + TypeScript + Vite
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+This template provides a minimal setup to get React working in Vite with HMR and Biome lint/format rules.
 
 Currently, two official plugins are available:
 
@@ -14,22 +14,14 @@ The React Compiler is enabled on this template. See [this documentation](https:/
 Note: This will impact Vite dev & build performances.
 You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
 
-## Expanding the Oxlint configuration
+## Lint and format
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+This project uses [Biome](https://biomejs.dev/) (the same setup as in `../backend/`) for linting and formatting. Configuration lives in `biome.json`; it covers `src/**` and `vite.config.ts`, uses the `recommended` preset with the React domain enabled (`useHookAtTopLevel` and `useExhaustiveDependencies` are errors).
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+pnpm lint    # biome lint src vite.config.ts
+pnpm format  # biome format --write src vite.config.ts
+pnpm check   # biome check src vite.config.ts (lint + format + import order)
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+See the [Biome rules documentation](https://biomejs.dev/linter/rules/) for the full list of rules and categories.
