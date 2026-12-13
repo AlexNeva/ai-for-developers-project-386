@@ -5,9 +5,9 @@
       "src/**",
       "vite.config.ts",
       "vitest.config.ts",
-      "!node_modules/**",
-      "!dist/**",
-      "!coverage/**"
+      "!node_modules",
+      "!dist",
+      "!coverage"
     ]
   },
   "formatter": {
