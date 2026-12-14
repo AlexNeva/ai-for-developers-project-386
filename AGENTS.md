@@ -46,3 +46,17 @@ Conventional Commits: `<type>(<scope>): <description>` — lowercase imperative 
 - Git hooks via hk (`hk install --mise`, done by mise postinstall): pre-commit = Biome fix on staged files only, pre-push = full `mise run check`.
 - Do not edit/delete `.github/workflows/hexlet-check.yml` — it is auto-generated for Hexlet (also don't rename the repository). `.github/workflows/check.yml` is ours and mirrors `mise run check`.
 - Generated/local artifacts (`dist/`, `coverage/`, `node_modules/`) are gitignored per package; don't commit them.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues (`AlexNeva/ai-for-developers-project-386`, via the `gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default triage vocab: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
