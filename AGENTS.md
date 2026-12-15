@@ -31,6 +31,7 @@ mise run build                # frontend only (tsc -b && vite build); backend ha
 
 - Backend: `backend/src/app.ts` exports the Elysia `app` (tests use `app.handle(...)` without listening); `backend/src/index.ts` only calls `app.listen(3000)` — port is hard-coded there and duplicated in `mise.toml` daemons/smoke.
 - Frontend: entry `frontend/src/main.tsx` → `App.tsx`. Alias `@/*` → `./src/*` is defined in `vite.config.ts`, `vitest.config.ts`, and the tsconfigs — keep them in sync if changed.
+- Frontend routing: TanStack Router (`@tanstack/react-router` in `frontend/package.json`) — use it for routing (not yet wired into `App.tsx`/`main.tsx`).
 - Frontend styling/UI: Tailwind v4 via `@tailwindcss/vite` (no `tailwind.config.*`), shadcn/ui (`frontend/components.json`, style `base-nova`) with components in `src/components/ui/` and `cn` util in `src/lib/utils.ts`.
 - No `.env` files; `mise.toml` sets `NODE_ENV=development`, test tasks override to `test`, build to `production`.
 
