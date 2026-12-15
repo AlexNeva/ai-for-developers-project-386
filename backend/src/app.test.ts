@@ -16,4 +16,14 @@ describe("GET /", () => {
 
     expect(response.status).toBe(404);
   });
+
+  test("serves the OpenAPI spec", async () => {
+    const response = await app.handle(
+      new Request("http://localhost/openapi/json"),
+    );
+
+    expect(response.status).toBe(200);
+    const spec = (await response.json()) as { openapi: string };
+    expect(spec.openapi).toStartWith("3.");
+  });
 });

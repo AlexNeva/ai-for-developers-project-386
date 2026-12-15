@@ -1,16 +1,9 @@
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { createAppRouter } from "./router.ts";
+import { renderTestApp } from "./test/renderApp.tsx";
 
-async function renderApp(initialPath = "/") {
-  const router = createAppRouter(
-    createMemoryHistory({ initialEntries: [initialPath] }),
-  );
-  render(<RouterProvider router={router} />);
-  return router;
-}
+const renderApp = (initialPath = "/") => renderTestApp(initialPath).router;
 
 describe("App", () => {
   it("renders the home page with brand, heading and booking CTA", async () => {

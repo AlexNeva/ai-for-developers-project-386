@@ -6,18 +6,21 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "lint": "biome lint src vite.config.ts vitest.config.ts",
-    "format": "biome format --write src vite.config.ts vitest.config.ts",
-    "check": "biome check src vite.config.ts vitest.config.ts",
+    "lint": "biome lint src vite.config.ts vitest.config.ts openapi-ts.config.ts",
+    "format": "biome format --write src vite.config.ts vitest.config.ts openapi-ts.config.ts",
+    "check": "biome check src vite.config.ts vitest.config.ts openapi-ts.config.ts",
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "api:gen": "openapi-ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.7",
+    "@tanstack/react-query-devtools": "^5.108.7",
     "@tanstack/react-router": "^1.171.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
@@ -31,6 +34,7 @@
   "devDependencies": {
     "@babel/core": "^7.29.13",
     "@biomejs/biome": "^2.6.11",
+    "@hey-api/openapi-ts": "0.99.0",
     "@rolldown/plugin-babel": "^0.3.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
@@ -47,7 +51,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "babel-plugin-react-compiler": "^1.0.0",
     "jsdom": "^31.2.0",
-    "typescript": "~7.0.2",
+    "typescript": "~6.0.3",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   }

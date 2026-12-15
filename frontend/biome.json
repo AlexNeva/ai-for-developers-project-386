@@ -5,9 +5,11 @@
       "src/**",
       "vite.config.ts",
       "vitest.config.ts",
+      "openapi-ts.config.ts",
       "!node_modules",
       "!dist",
-      "!coverage"
+      "!coverage",
+      "!src/api/generated"
     ]
   },
   "formatter": {

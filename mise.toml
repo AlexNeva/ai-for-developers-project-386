@@ -34,7 +34,7 @@ run = "biome check src"
 [tasks."lint:frontend"]
 description = "Biome check (lint + format) for frontend"
 dir = "frontend"
-run = "biome check src vite.config.ts vitest.config.ts"
+run = "biome check src vite.config.ts vitest.config.ts openapi-ts.config.ts"
 
 [tasks.lint]
 description = "Biome check for backend and frontend"
@@ -48,7 +48,7 @@ run = "biome check --write src"
 [tasks."format:frontend"]
 description = "Apply Biome fixes/formatting in frontend (write mode)"
 dir = "frontend"
-run = "biome check --write src vite.config.ts vitest.config.ts"
+run = "biome check --write src vite.config.ts vitest.config.ts openapi-ts.config.ts"
 
 [tasks.format]
 description = "Apply Biome fixes/formatting in backend and frontend (write mode)"
@@ -69,6 +69,22 @@ run = "pnpm exec tsc -b"
 [tasks.typecheck]
 description = "TypeScript check for backend and frontend"
 depends = ["typecheck:backend", "typecheck:frontend"]
+
+# --- API contract / client -------------------------------------------------
+
+[tasks."api:spec"]
+description = "Export OpenAPI spec from the Elysia app to backend/openapi.json"
+dir = "backend"
+run = "bun run openapi:export"
+
+[tasks."api:client"]
+description = "Generate frontend API SDK and TanStack Query helpers with openapi-ts"
+dir = "frontend"
+run = "pnpm api:gen"
+
+[tasks."api:gen"]
+description = "Export backend OpenAPI spec, then generate the frontend API client"
+run = [{ task = "api:spec" }, { task = "api:client" }]
 
 # --- Tests -----------------------------------------------------------------
 

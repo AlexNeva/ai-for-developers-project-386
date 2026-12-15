@@ -4,6 +4,7 @@
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "start": "bun run src/index.ts",
+    "openapi:export": "bun run src/scripts/export-openapi.ts",
     "lint": "biome lint src",
     "format": "biome format --write src",
     "check": "biome check src",
@@ -11,6 +12,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@elysia/openapi": "^1.4.17",
     "elysia": "latest"
   },
   "devDependencies": {
