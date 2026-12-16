@@ -1,0 +1,6 @@
+.DS_Store
+
+# Local mise / hk overrides (per-developer, never committed)
+mise.local.toml
+.mise.local.toml
+hk.local.pkl

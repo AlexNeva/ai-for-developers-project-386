@@ -1,0 +1,32 @@
+/// Git hooks via hk (installed and version-pinned through mise, see mise.toml).
+///
+/// - pre-commit (default hooks from top-level `steps`): Biome fix on staged
+///   files only, unstaged work is stashed by hk.
+/// - pre-push: the full project check — the same `mise run check` that runs
+///   locally and in GitHub Actions (lint + typecheck + smoke test).
+/// - `hk check` / `hk fix` reuse the same top-level steps locally.
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+// Per-app Biome steps live in backend/hk.pkl and frontend/hk.pkl (merged via
+// `subprojects`): each must run in its own directory with its own biome.json.
+subprojects = List("backend", "frontend")
+
+steps {
+  ["mise"] = Builtins.mise
+  ["trailing_whitespace"] = Builtins.trailing_whitespace
+  // SVG assets are vendored/generated single-line files; don't require a final newline there.
+  ["newlines"] = (Builtins.newlines) {
+    exclude = List("**/*.svg")
+  }
+}
+
+hooks {
+  ["pre-push"] {
+    steps {
+      ["mise-check"] = new Step {
+        check = "mise run check"
+      }
+    }
+  }
+}

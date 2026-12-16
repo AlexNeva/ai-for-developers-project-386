@@ -1,0 +1,186 @@
+# Dev environment for the whole project: tools, env vars, tasks, hooks, daemons.
+# See README.md ("Разработка (mise)") for usage.
+
+[settings]
+experimental = true
+
+[tools]
+node = "26.13.1"
+bun = "1.4.5"
+pnpm = "12.6.0"
+hk = "2.16.0"
+pitchfork = "2.38.0"
+biome = "2.6.11"
+gh = "2.107.0"
+
+[env]
+NODE_ENV = "development"
+# Dev-only host secret (>=32 chars) required by the backend at process start.
+HOST_SECRET = "callme-dev-only-host-secret-0123456789abcdef"
+
+# --- Install ---------------------------------------------------------------
+
+[tasks.install]
+description = "Install backend (bun) and frontend (pnpm) dependencies from lockfiles"
+run = [
+  "bun install --frozen-lockfile --cwd backend",
+  "pnpm install --frozen-lockfile --dir frontend",
+]
+
+# --- Lint / format ---------------------------------------------------------
+
+[tasks."lint:backend"]
+description = "Biome check (lint + format) for backend"
+dir = "backend"
+run = "biome check src"
+
+[tasks."lint:frontend"]
+description = "Biome check (lint + format) for frontend"
+dir = "frontend"
+run = "biome check src vite.config.ts vitest.config.ts openapi-ts.config.ts"
+
+[tasks.lint]
+description = "Biome check for backend and frontend"
+depends = ["lint:backend", "lint:frontend"]
+
+[tasks."format:backend"]
+description = "Apply Biome fixes/formatting in backend (write mode)"
+dir = "backend"
+run = "biome check --write src"
+
+[tasks."format:frontend"]
+description = "Apply Biome fixes/formatting in frontend (write mode)"
+dir = "frontend"
+run = "biome check --write src vite.config.ts vitest.config.ts openapi-ts.config.ts"
+
+[tasks.format]
+description = "Apply Biome fixes/formatting in backend and frontend (write mode)"
+depends = ["format:backend", "format:frontend"]
+
+# --- Typecheck -------------------------------------------------------------
+
+[tasks."typecheck:backend"]
+description = "TypeScript check for backend (tsc --noEmit)"
+dir = "backend"
+run = "bun run typecheck"
+
+[tasks."typecheck:frontend"]
+description = "TypeScript check for frontend (tsc -b, project references)"
+dir = "frontend"
+run = "pnpm exec tsc -b"
+
+[tasks.typecheck]
+description = "TypeScript check for backend and frontend"
+depends = ["typecheck:backend", "typecheck:frontend"]
+
+# --- API contract / client -------------------------------------------------
+
+[tasks."api:spec"]
+description = "Export OpenAPI spec from the Elysia app to backend/openapi.json"
+dir = "backend"
+run = "bun run openapi:export"
+
+[tasks."api:client"]
+description = "Generate frontend API SDK and TanStack Query helpers with openapi-ts"
+dir = "frontend"
+run = "pnpm api:gen"
+
+[tasks."api:gen"]
+description = "Export backend OpenAPI spec, then generate the frontend API client"
+run = [{ task = "api:spec" }, { task = "api:client" }]
+
+[tasks."api:check"]
+description = "Fail when backend/openapi.json or generated frontend client is stale"
+run = [
+  { task = "api:gen" },
+  "git diff --exit-code backend/openapi.json frontend/src/api/generated",
+]
+
+# --- Tests -----------------------------------------------------------------
+
+[tasks."test:backend"]
+description = "Backend tests (bun test)"
+dir = "backend"
+env = { NODE_ENV = "test" }
+run = "bun test"
+
+[tasks."test:frontend"]
+description = "Frontend tests (vitest run)"
+dir = "frontend"
+env = { NODE_ENV = "test" }
+run = "pnpm test:run"
+
+[tasks.test]
+description = "Run backend and frontend test suites"
+depends = ["test:backend", "test:frontend"]
+
+# --- Build / dev (foreground) ----------------------------------------------
+
+[tasks.build]
+description = "Build frontend (tsc -b && vite build); backend has no build step (Bun runs TS directly)"
+dir = "frontend"
+env = { NODE_ENV = "production" }
+run = "pnpm build"
+
+[tasks."dev:backend"]
+description = "Run backend in the foreground with watch (bun --watch)"
+dir = "backend"
+run = "bun run --watch src/index.ts"
+
+[tasks."dev:frontend"]
+description = "Run frontend dev server in the foreground (vite)"
+dir = "frontend"
+run = "pnpm dev"
+
+# --- Smoke test & aggregate check ------------------------------------------
+
+[tasks.smoke]
+description = "Smoke test: both test suites + HTTP check of the backend daemon (GET / -> 'Hello Elysia')"
+depends = ["test:backend", "test:frontend"]
+daemons = "backend"
+run = """
+body=$(curl -fsS http://127.0.0.1:3000/)
+echo "GET http://127.0.0.1:3000/ -> $body"
+test "$body" = "Hello Elysia"
+"""
+
+[tasks.check]
+description = "All checks: Biome lint/format, TypeScript, smoke test, and OpenAPI freshness (same command runs in CI)"
+daemons = "backend"
+# Sequential: api:check regenerates frontend/src/api/generated, which must not race typecheck/tests.
+run = [
+  { task = "api:check" },
+  { task = "lint" },
+  { task = "typecheck" },
+  { task = "smoke" },
+]
+
+# --- Hooks -----------------------------------------------------------------
+# postinstall: after `mise install` (tools) also install project dependencies
+# and hk-managed git hooks. Failures here only warn, they do not fail install.
+# enter: on entering the project in an activated shell, install dependencies
+# only if they are missing (fast path when everything is already installed).
+
+[hooks]
+postinstall = [{ task = "install" }, { run = "hk install --mise" }]
+enter = """
+if [ ! -d "$MISE_PROJECT_ROOT/backend/node_modules" ] || [ ! -d "$MISE_PROJECT_ROOT/frontend/node_modules" ]; then
+  echo "mise: project dependencies missing, running 'mise run install'" >&2
+  mise run install
+fi
+"""
+
+# --- Daemons (pitchfork) ---------------------------------------------------
+# Manage with: mise daemons start|stop|restart|ls|status|logs|urls [name...]
+# The backend port is currently hard-coded in backend/src/index.ts (3000).
+
+[daemons.backend]
+run = "cd backend && exec bun run --watch src/index.ts"
+ready_port = 3000
+
+[daemons.frontend]
+run = "cd frontend && exec pnpm exec vite --host 127.0.0.1 --port 5173"
+ready_port = 5173
+
+[daemon_groups]
+default = ["backend", "frontend"]

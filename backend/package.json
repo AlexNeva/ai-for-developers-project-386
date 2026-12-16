@@ -1,0 +1,25 @@
+{
+  "name": "elysia",
+  "version": "1.0.50",
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "openapi:export": "bun run src/scripts/export-openapi.ts",
+    "lint": "biome lint src",
+    "format": "biome format --write src",
+    "check": "biome check src",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@elysia/openapi": "^1.4.17",
+    "@sinclair/typebox": "0.34.52",
+    "elysia": "latest"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "bun-types": "latest",
+    "typescript": "^7.0.2"
+  },
+  "module": "src/index.js"
+}

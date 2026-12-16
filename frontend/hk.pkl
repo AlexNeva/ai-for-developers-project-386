@@ -1,0 +1,10 @@
+/// Frontend hk steps, merged into the root hk.pkl via `subprojects`.
+/// Runs in this directory so Biome picks up frontend/biome.json as its root
+/// config (running Biome from the repo root over both subprojects fails:
+/// nested root configurations). Binary comes from mise (root mise.toml).
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+steps {
+  ["biome"] = Builtins.biome
+}

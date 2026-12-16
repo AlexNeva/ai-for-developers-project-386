@@ -1,0 +1,34 @@
+name: check
+
+# Same checks as local development: `mise run check`
+# (Biome lint/format, TypeScript, tests, backend HTTP smoke test).
+# Tools and their versions come from mise.toml / mise.lock.
+# NOTE: hexlet-check.yml is a separate, auto-generated workflow — don't touch it.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install mise and tools
+        uses: jdx/mise-action@v5
+        with:
+          install: false
+          cache: true
+
+      - name: Install tools (locked) and project dependencies
+        run: |
+          mise trust
+          mise install --locked
+
+      - name: Run checks
+        run: mise run check
