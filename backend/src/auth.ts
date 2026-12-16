@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { Clock } from "./clock";
-import { AppError, FIXED_ERROR_MESSAGES } from "./errors";
+import { tooManyAttemptsError, unauthorizedError } from "./errors";
 
 const FAILED_ATTEMPTS_WINDOW_MS = 60_000;
 const MAX_FAILED_ATTEMPTS = 10;
@@ -62,6 +62,19 @@ export function resolveClientIp(
 
 export function createHostAuthorizer(expectedSecret: string, clock: Clock) {
   const failedAttemptsByIp = new Map<string, number[]>();
+  const PRUNE_EVERY_REQUESTS = 64;
+  let requestsSincePrune = 0;
+
+  function pruneExpiredEntries(nowMs: number): void {
+    for (const [ip, attempts] of failedAttemptsByIp) {
+      const hasRecent = attempts.some(
+        (attemptMs) => nowMs - attemptMs < FAILED_ATTEMPTS_WINDOW_MS,
+      );
+      if (!hasRecent) {
+        failedAttemptsByIp.delete(ip);
+      }
+    }
+  }
 
   return function authorizeHostRequest(
     request: Request,
@@ -69,6 +82,12 @@ export function createHostAuthorizer(expectedSecret: string, clock: Clock) {
   ): void {
     const clientIp = resolveClientIp(request, server);
     const nowMs = clock.now().getTime();
+
+    requestsSincePrune += 1;
+    if (requestsSincePrune >= PRUNE_EVERY_REQUESTS) {
+      requestsSincePrune = 0;
+      pruneExpiredEntries(nowMs);
+    }
 
     const recentAttempts = (failedAttemptsByIp.get(clientIp) ?? []).filter(
       (attemptMs) => nowMs - attemptMs < FAILED_ATTEMPTS_WINDOW_MS,
@@ -80,21 +99,13 @@ export function createHostAuthorizer(expectedSecret: string, clock: Clock) {
     }
 
     if (recentAttempts.length >= MAX_FAILED_ATTEMPTS) {
-      throw new AppError(
-        429,
-        "TOO_MANY_ATTEMPTS",
-        FIXED_ERROR_MESSAGES.TOO_MANY_ATTEMPTS,
-      );
+      throw tooManyAttemptsError();
     }
 
     if (!isAuthorized(request.headers.get("authorization"), expectedSecret)) {
       recentAttempts.push(nowMs);
       failedAttemptsByIp.set(clientIp, recentAttempts);
-      throw new AppError(
-        401,
-        "UNAUTHORIZED",
-        FIXED_ERROR_MESSAGES.UNAUTHORIZED,
-      );
+      throw unauthorizedError();
     }
 
     failedAttemptsByIp.delete(clientIp);

@@ -1,141 +1,32 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createApp } from "./app";
 import type { Clock } from "./clock";
-import { defaultWorkingHours, type HostConfig } from "./config";
-
-const tempDirs: string[] = [];
-const SECRET = "s".repeat(32);
-const authorized = { authorization: `Bearer ${SECRET}` };
-
-const fixedClock: Clock = {
-  now: () => new Date("2026-12-16T09:55:00.000Z"),
-};
-
-function createTestApp(
-  options: {
-    clock?: Clock;
-    config?: Partial<HostConfig>;
-    databasePath?: string;
-    busyTimeoutMs?: number;
-  } = {},
-) {
-  const dir = mkdtempSync(join(tmpdir(), "callme-bookings-test-"));
-  tempDirs.push(dir);
-  const databasePath = options.databasePath ?? join(dir, "callme.sqlite");
-  const app = createApp({
-    config: {
-      timezone: "Europe/Moscow",
-      workingHours: defaultWorkingHours(),
-      secret: SECRET,
-      ...options.config,
-    },
-    clock: options.clock ?? fixedClock,
-    databasePath,
-    busyTimeoutMs: options.busyTimeoutMs,
-  });
-  return { app, databasePath };
-}
-
-function request(
-  app: ReturnType<typeof createApp>,
-  path: string,
-  init?: RequestInit,
-) {
-  return app.handle(new Request(`http://localhost${path}`, init));
-}
-
-async function createEventType(
-  app: ReturnType<typeof createApp>,
-  durationMinutes = 30,
-  title = `Звонок ${durationMinutes} минут`,
-) {
-  const response = await request(app, "/api/event-types", {
-    method: "POST",
-    headers: { "content-type": "application/json", ...authorized },
-    body: JSON.stringify({ title, durationMinutes }),
-  });
-  expect(response.status).toBe(201);
-  return (await response.json()) as {
-    id: string;
-    title: string;
-    description: string;
-    durationMinutes: number;
-  };
-}
+import {
+  cleanupTempDirs,
+  createEventType,
+  createTestApp,
+  getSlots,
+  parseError,
+  postJson,
+  request,
+  type TestApp,
+  workingHours,
+} from "./testHarness";
 
 function postBooking(
-  app: ReturnType<typeof createApp>,
+  app: TestApp,
   body: unknown,
   headers: Record<string, string> = {},
 ) {
-  return request(app, "/api/bookings", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...headers,
-    },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  });
-}
-
-function parseError(body: unknown) {
-  return body as {
-    error: {
-      code: string;
-      message: string;
-      details?: Array<{ field: string; message: string }>;
-    };
-  };
+  return postJson(app, "/api/bookings", body, headers);
 }
 
 function last<T>(items: T[]): T | undefined {
   return items[items.length - 1];
 }
 
-function workingHours(
-  overrides: Partial<
-    Record<
-      keyof HostConfig["workingHours"],
-      Array<{ start: string; end: string }>
-    >
-  >,
-) {
-  return {
-    monday: [],
-    tuesday: [],
-    wednesday: [],
-    thursday: [],
-    friday: [],
-    saturday: [],
-    sunday: [],
-    ...overrides,
-  };
-}
-
-async function getSlots(
-  app: ReturnType<typeof createApp>,
-  eventTypeId: string,
-  query = "",
-) {
-  const response = await request(
-    app,
-    `/api/event-types/${eventTypeId}/slots${query}`,
-  );
-  expect(response.status).toBe(200);
-  return (await response.json()) as {
-    timezone: string;
-    slots: Array<{ startAt: string; endAt: string }>;
-  };
-}
-
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  cleanupTempDirs();
 });
 
 describe("POST /api/bookings", () => {
@@ -311,6 +202,14 @@ describe("POST /api/bookings validation", () => {
         body: { ...validBody, startAt: "2026-12-17T06:00:00+03:00" },
         fields: ["startAt"],
       },
+      {
+        body: { ...validBody, startAt: "2026-12-17T06:00:00.1234Z" },
+        fields: ["startAt"],
+      },
+      {
+        body: { ...validBody, startAt: "2026-12-17T06:00:00.123456789Z" },
+        fields: ["startAt"],
+      },
       { body: "not json", fields: ["body"], raw: true },
       { body: "[]", fields: [], raw: true },
     ];
@@ -460,6 +359,38 @@ describe("POST /api/bookings slot validity", () => {
       guestEmail: "ivan@example.com",
     });
     expect(future.status).toBe(201);
+  });
+
+  test("rejects a later fall-back occurrence while accepting the earlier ambiguous start", async () => {
+    const { app } = createTestApp({
+      clock: { now: () => new Date("2026-11-01T04:00:00.000Z") },
+      config: {
+        timezone: "America/New_York",
+        workingHours: workingHours({
+          sunday: [{ start: "01:00", end: "03:00" }],
+        }),
+      },
+    });
+    const eventType = await createEventType(app, 30);
+    const guest = {
+      guestName: "Иван",
+      guestEmail: "ivan@example.com",
+    };
+
+    const earlier = await postBooking(app, {
+      ...guest,
+      eventTypeId: eventType.id,
+      startAt: "2026-11-01T05:00:00.000Z",
+    });
+    expect(earlier.status).toBe(201);
+
+    const later = await postBooking(app, {
+      ...guest,
+      eventTypeId: eventType.id,
+      startAt: "2026-11-01T06:00:00.000Z",
+    });
+    expect(later.status).toBe(422);
+    expect(parseError(await later.json()).error.code).toBe("SLOT_INVALID");
   });
 
   test("rejects slots that do not fit the duration or cross a break", async () => {

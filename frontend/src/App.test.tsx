@@ -163,7 +163,7 @@ describe("public event types page", () => {
     expect(
       await screen.findByRole("heading", { name: "Панель Хоста" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Записаться" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Типы событий" })).toHaveAttribute(
       "href",
       "/",
     );

@@ -30,16 +30,6 @@ const EVENT_TYPES = [
 
 const BOOKINGS = [
   {
-    id: "booking-later",
-    eventTypeId: EVENT_TYPES[1]?.id,
-    startAt: "2026-12-17T11:00:00.000Z",
-    endAt: "2026-12-17T12:00:00.000Z",
-    guestName: "Анна Смирнова",
-    guestEmail: "anna@example.com",
-    guestNote: "Обсудим проект",
-    createdAt: "2026-12-16T09:00:00.000Z",
-  },
-  {
     id: "booking-earlier",
     eventTypeId: EVENT_TYPES[0]?.id,
     startAt: "2026-12-16T10:00:00.000Z",
@@ -48,6 +38,16 @@ const BOOKINGS = [
     guestEmail: "ivan@example.com",
     guestNote: null,
     createdAt: "2026-12-16T08:00:00.000Z",
+  },
+  {
+    id: "booking-later",
+    eventTypeId: EVENT_TYPES[1]?.id,
+    startAt: "2026-12-17T11:00:00.000Z",
+    endAt: "2026-12-17T12:00:00.000Z",
+    guestName: "Анна Смирнова",
+    guestEmail: "anna@example.com",
+    guestNote: "Обсудим проект",
+    createdAt: "2026-12-16T09:00:00.000Z",
   },
 ];
 
@@ -186,7 +186,7 @@ describe("/host", () => {
     expect(router.state.location.href).not.toContain(SECRET);
   });
 
-  it("renders upcoming bookings sorted by startAt with guest details, event type title and host timezone", async () => {
+  it("renders upcoming bookings in API order with guest details, event type title and host timezone", async () => {
     sessionStorage.setItem(HOST_SECRET_STORAGE_KEY, SECRET);
     mockHostApi();
     await renderApp("/host");
@@ -475,6 +475,91 @@ describe("/host", () => {
       ),
     ).toBeInTheDocument();
     expect(sessionStorage.getItem(HOST_SECRET_STORAGE_KEY)).toBe(SECRET);
+  });
+
+  it("shows the 503 storage busy message on create and keeps the form values", async () => {
+    sessionStorage.setItem(HOST_SECRET_STORAGE_KEY, SECRET);
+    mockHostApi({
+      createEventType: () =>
+        jsonResponse(
+          {
+            error: {
+              code: "STORAGE_BUSY",
+              message: "Сервис временно недоступен. Попробуйте ещё раз.",
+            },
+          },
+          503,
+        ),
+    });
+    const user = userEvent.setup();
+    await renderApp("/host");
+
+    expect(await screen.findByText("Иван Петров")).toBeInTheDocument();
+    await fillEventTypeForm(user, { title: "Звонок", durationMinutes: "30" });
+    await user.click(
+      screen.getByRole("button", { name: "Создать тип события" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Сервис временно недоступен. Попробуйте ещё раз.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Название")).toHaveValue("Звонок");
+    expect(sessionStorage.getItem(HOST_SECRET_STORAGE_KEY)).toBe(SECRET);
+  });
+
+  it("keeps the host secret out of TanStack Query cache keys while sending Authorization", async () => {
+    sessionStorage.setItem(HOST_SECRET_STORAGE_KEY, SECRET);
+    const { requests } = mockHostApi();
+    const { queryClient } = renderTestApp("/host");
+
+    expect(await screen.findByText("Иван Петров")).toBeInTheDocument();
+
+    const serializedKeys = JSON.stringify(
+      queryClient
+        .getQueryCache()
+        .getAll()
+        .map((query) => query.queryKey),
+    );
+    expect(serializedKeys).not.toContain(SECRET);
+    expect(serializedKeys).toContain("listUpcomingBookings");
+
+    const bookingsRequest = requests.find(
+      (request) => request.path === "/api/host/bookings",
+    );
+    expect(bookingsRequest?.headers.get("authorization")).toBe(
+      `Bearer ${SECRET}`,
+    );
+  });
+
+  it("renders the host UTC offset for the displayed booking date", async () => {
+    sessionStorage.setItem(HOST_SECRET_STORAGE_KEY, SECRET);
+    mockHostApi({
+      hostConfig: () => jsonResponse({ timezone: "America/New_York" }),
+      bookings: () =>
+        jsonResponse({
+          items: [
+            {
+              id: "summer-booking",
+              eventTypeId: EVENT_TYPES[0]?.id,
+              startAt: "2026-07-15T16:00:00.000Z",
+              endAt: "2026-07-15T16:30:00.000Z",
+              guestName: "Летний Гость",
+              guestEmail: "summer@example.com",
+              guestNote: null,
+              createdAt: "2026-07-01T08:00:00.000Z",
+            },
+          ],
+        }),
+    });
+    await renderApp("/host");
+
+    expect(
+      await screen.findByText(
+        "Время указано в часовом поясе Хоста: America/New_York (UTC-4)",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("retries after a bookings network error", async () => {

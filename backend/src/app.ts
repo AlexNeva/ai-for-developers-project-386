@@ -1,3 +1,4 @@
+import type { Database } from "bun:sqlite";
 import { openapi } from "@elysia/openapi";
 import { Type } from "@sinclair/typebox";
 import { Elysia, t } from "elysia";
@@ -10,8 +11,20 @@ import {
 import type { Clock } from "./clock";
 import type { HostConfig } from "./config";
 import { openDatabase } from "./database";
-import { AppError, type ErrorDetail, errorBody } from "./errors";
 import {
+  AppError,
+  type ErrorDetail,
+  errorBody,
+  eventTypeNotFoundError,
+  isStorageBusyError,
+  notFoundError,
+  slotInvalidError,
+  storageBusyError,
+  VALIDATION_ERROR_MESSAGE,
+  validationError,
+} from "./errors";
+import {
+  type EventType,
   findEventType,
   insertEventType,
   listEventTypes,
@@ -89,6 +102,21 @@ function validationDetails(error: unknown): ErrorDetail[] {
     : [{ field: "body", message: "Некорректные данные запроса." }];
 }
 
+function requireEventType(db: Database, eventTypeId: string): EventType {
+  const eventType = findEventType(db, eventTypeId);
+  if (!eventType) {
+    throw eventTypeNotFoundError();
+  }
+  return eventType;
+}
+
+function isProtectedRequest(method: string, pathname: string): boolean {
+  return (
+    (method === "POST" && pathname === "/api/event-types") ||
+    (method === "GET" && pathname === "/api/host/bookings")
+  );
+}
+
 export function createApp({
   config,
   clock,
@@ -121,16 +149,25 @@ export function createApp({
         },
       }),
     )
+    .onRequest(({ request, server }) => {
+      // Auth runs before body parsing/validation so malformed protected
+      // requests still get 401/429 and count toward the rate limit.
+      const pathname = new URL(request.url, "http://localhost").pathname;
+      if (isProtectedRequest(request.method, pathname)) {
+        authorizeHost(request, server);
+      }
+    })
     .onError(({ code, error, set }) => {
       if (code === "NOT_FOUND") {
-        set.status = 404;
-        return errorBody("NOT_FOUND", "Маршрут не найден.");
+        const notFound = notFoundError();
+        set.status = notFound.status;
+        return errorBody(notFound.code, notFound.message);
       }
       if (code === "VALIDATION") {
         set.status = 422;
         return errorBody(
           "VALIDATION_ERROR",
-          "Проверьте корректность полей запроса.",
+          VALIDATION_ERROR_MESSAGE,
           validationDetails(error),
         );
       }
@@ -143,6 +180,11 @@ export function createApp({
       if (error instanceof AppError) {
         set.status = error.status;
         return errorBody(error.code, error.message, error.details);
+      }
+      if (isStorageBusyError(error)) {
+        const busy = storageBusyError();
+        set.status = busy.status;
+        return errorBody(busy.code, busy.message);
       }
       set.status = 500;
       return errorBody("INTERNAL_ERROR", "Внутренняя ошибка сервера.");
@@ -188,22 +230,10 @@ export function createApp({
       ({ params, query, db: database, hostConfig, clock: appClock }) => {
         const rangeValidation = validateSlotRangeQuery(query);
         if (!rangeValidation.ok) {
-          throw new AppError(
-            422,
-            "VALIDATION_ERROR",
-            "Проверьте корректность полей запроса.",
-            rangeValidation.details,
-          );
+          throw validationError(rangeValidation.details);
         }
 
-        const eventType = findEventType(database, params.eventTypeId);
-        if (!eventType) {
-          throw new AppError(
-            404,
-            "EVENT_TYPE_NOT_FOUND",
-            "Тип события не найден.",
-          );
-        }
+        const eventType = requireEventType(database, params.eventTypeId);
 
         return {
           timezone: hostConfig.timezone,
@@ -249,17 +279,8 @@ export function createApp({
     )
     .get(
       "/api/event-types/:eventTypeId",
-      ({ params, db: database }) => {
-        const eventType = findEventType(database, params.eventTypeId);
-        if (!eventType) {
-          throw new AppError(
-            404,
-            "EVENT_TYPE_NOT_FOUND",
-            "Тип события не найден.",
-          );
-        }
-        return eventType;
-      },
+      ({ params, db: database }) =>
+        requireEventType(database, params.eventTypeId),
       {
         params: t.Object({
           eventTypeId: t.String(),
@@ -280,22 +301,13 @@ export function createApp({
       ({ body, db: database, hostConfig, clock: appClock, set }) => {
         const validation = validateCreateBookingInput(body);
         if (!validation.ok) {
-          throw new AppError(
-            422,
-            "VALIDATION_ERROR",
-            "Проверьте корректность полей запроса.",
-            validation.details,
-          );
+          throw validationError(validation.details);
         }
 
-        const eventType = findEventType(database, validation.value.eventTypeId);
-        if (!eventType) {
-          throw new AppError(
-            404,
-            "EVENT_TYPE_NOT_FOUND",
-            "Тип события не найден.",
-          );
-        }
+        const eventType = requireEventType(
+          database,
+          validation.value.eventTypeId,
+        );
 
         if (
           !isValidSlotStart({
@@ -305,11 +317,7 @@ export function createApp({
             startAtMs: validation.value.startAtMs,
           })
         ) {
-          throw new AppError(
-            422,
-            "SLOT_INVALID",
-            "Выбранное время недоступно для бронирования.",
-          );
+          throw slotInvalidError();
         }
 
         const created = insertBooking(database, appClock, {
@@ -347,9 +355,6 @@ export function createApp({
         items: listUpcomingBookings(database, appClock),
       }),
       {
-        transform({ request, server }) {
-          authorizeHost(request, server);
-        },
         response: {
           200: t.Object({
             items: t.Array(bookingSchema),
@@ -371,12 +376,7 @@ export function createApp({
       ({ body, db: database, clock: appClock, set }) => {
         const validation = validateCreateEventTypeInput(body);
         if (!validation.ok) {
-          throw new AppError(
-            422,
-            "VALIDATION_ERROR",
-            "Проверьте корректность полей запроса.",
-            validation.details,
-          );
+          throw validationError(validation.details);
         }
 
         const created = insertEventType(database, appClock, validation.value);
@@ -384,9 +384,6 @@ export function createApp({
         return created;
       },
       {
-        transform({ request, server }) {
-          authorizeHost(request, server);
-        },
         body: t.Object({
           title: t.String(),
           description: t.Optional(t.String()),
