@@ -413,6 +413,13 @@ describe("OpenAPI contract", () => {
         tags: ["EventTypes"],
         secured: true,
       },
+      {
+        path: "/api/event-types/{eventTypeId}/slots",
+        method: "get",
+        operationId: "listEventTypeSlots",
+        tags: ["Slots"],
+        secured: false,
+      },
     ];
 
     for (const item of expected) {

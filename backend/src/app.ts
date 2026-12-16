@@ -17,6 +17,11 @@ import {
   listEventTypes,
   validateCreateEventTypeInput,
 } from "./eventTypes";
+import {
+  generateAvailableSlots,
+  listBookingIntervals,
+  validateSlotRangeQuery,
+} from "./slots";
 
 export interface CreateAppOptions {
   config: HostConfig;
@@ -156,6 +161,70 @@ export function createApp({ config, clock, databasePath }: CreateAppOptions) {
           operationId: "listEventTypes",
           summary: "Список типов событий",
           tags: ["EventTypes"],
+        },
+      },
+    )
+    .get(
+      "/api/event-types/:eventTypeId/slots",
+      ({ params, query, db: database, hostConfig, clock: appClock }) => {
+        const rangeValidation = validateSlotRangeQuery(query);
+        if (!rangeValidation.ok) {
+          throw new AppError(
+            422,
+            "VALIDATION_ERROR",
+            "Проверьте корректность полей запроса.",
+            rangeValidation.details,
+          );
+        }
+
+        const eventType = findEventType(database, params.eventTypeId);
+        if (!eventType) {
+          throw new AppError(
+            404,
+            "EVENT_TYPE_NOT_FOUND",
+            "Тип события не найден.",
+          );
+        }
+
+        return {
+          timezone: hostConfig.timezone,
+          slots: generateAvailableSlots({
+            config: hostConfig,
+            clock: appClock,
+            durationMinutes: eventType.durationMinutes,
+            range: {
+              from: rangeValidation.from,
+              to: rangeValidation.to,
+            },
+            bookings: listBookingIntervals(database),
+          }),
+        };
+      },
+      {
+        params: t.Object({
+          eventTypeId: t.String(),
+        }),
+        query: t.Object({
+          from: t.Optional(t.String()),
+          to: t.Optional(t.String()),
+        }),
+        response: {
+          200: t.Object({
+            timezone: t.String(),
+            slots: t.Array(
+              t.Object({
+                startAt: t.String(),
+                endAt: t.String(),
+              }),
+            ),
+          }),
+          404: errorEnvelopeSchema,
+          422: errorEnvelopeSchema,
+        },
+        detail: {
+          operationId: "listEventTypeSlots",
+          summary: "Получить доступные слоты типа события",
+          tags: ["Slots"],
         },
       },
     )

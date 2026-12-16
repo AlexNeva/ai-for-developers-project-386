@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createEventType, getEventType, getHostConfig, listEventTypes, type Options } from '../sdk.gen';
-import type { CreateEventTypeData, CreateEventTypeError, CreateEventTypeResponse, GetEventTypeData, GetEventTypeError, GetEventTypeResponse, GetHostConfigData, GetHostConfigResponse, ListEventTypesData, ListEventTypesResponse } from '../types.gen';
+import { createEventType, getEventType, getHostConfig, listEventTypes, listEventTypeSlots, type Options } from '../sdk.gen';
+import type { CreateEventTypeData, CreateEventTypeError, CreateEventTypeResponse, GetEventTypeData, GetEventTypeError, GetEventTypeResponse, GetHostConfigData, GetHostConfigResponse, ListEventTypesData, ListEventTypeSlotsData, ListEventTypeSlotsError, ListEventTypeSlotsResponse, ListEventTypesResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -123,6 +123,24 @@ export const createEventTypeMutation = (options?: Partial<Options<CreateEventTyp
     };
     return mutationOptions;
 };
+
+export const listEventTypeSlotsQueryKey = (options: Options<ListEventTypeSlotsData>) => createQueryKey('listEventTypeSlots', options);
+
+/**
+ * Получить доступные слоты типа события
+ */
+export const listEventTypeSlotsOptions = (options: Options<ListEventTypeSlotsData>) => queryOptions<ListEventTypeSlotsResponse, ListEventTypeSlotsError, ListEventTypeSlotsResponse, ReturnType<typeof listEventTypeSlotsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listEventTypeSlots({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listEventTypeSlotsQueryKey(options)
+});
 
 export const getEventTypeQueryKey = (options: Options<GetEventTypeData>) => createQueryKey('getEventType', options);
 
