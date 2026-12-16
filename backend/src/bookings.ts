@@ -216,7 +216,7 @@ function sqliteErrorInfo(error: unknown): {
   };
 }
 
-function isStorageBusyError(error: unknown): boolean {
+export function isStorageBusyError(error: unknown): boolean {
   const { code, errno, message } = sqliteErrorInfo(error);
   return (
     code === "SQLITE_BUSY" ||
@@ -317,4 +317,34 @@ export function insertBooking(
   }
 
   return booking;
+}
+
+export function listUpcomingBookings(db: Database, clock: Clock): Booking[] {
+  const now = clock.now().toISOString();
+  try {
+    return db
+      .query(
+        `SELECT id,
+                event_type_id AS eventTypeId,
+                start_at AS startAt,
+                end_at AS endAt,
+                guest_name AS guestName,
+                guest_email AS guestEmail,
+                guest_note AS guestNote,
+                created_at AS createdAt
+           FROM bookings
+          WHERE start_at > ?
+          ORDER BY start_at ASC, id ASC`,
+      )
+      .all(now) as Booking[];
+  } catch (error) {
+    if (isStorageBusyError(error)) {
+      throw new AppError(
+        503,
+        "STORAGE_BUSY",
+        FIXED_ERROR_MESSAGES.STORAGE_BUSY,
+      );
+    }
+    throw error;
+  }
 }

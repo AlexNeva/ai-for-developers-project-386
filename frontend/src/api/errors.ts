@@ -1,6 +1,8 @@
 export const LOAD_ERROR_MESSAGE =
   "Не удалось загрузить данные. Попробуйте ещё раз.";
 export const UNAUTHORIZED_ERROR_MESSAGE = "Требуется верный секрет Хоста.";
+export const TOO_MANY_ATTEMPTS_ERROR_MESSAGE =
+  "Слишком много неудачных попыток. Попробуйте позже.";
 export const SLOT_CONFLICT_ERROR_MESSAGE =
   "Это время уже занято. Выберите другой слот.";
 export const STORAGE_BUSY_ERROR_MESSAGE =

@@ -91,7 +91,10 @@ run = [{ task = "api:spec" }, { task = "api:client" }]
 
 [tasks."api:check"]
 description = "Fail when backend/openapi.json or generated frontend client is stale"
-run = "git diff --exit-code backend/openapi.json frontend/src/api/generated"
+run = [
+  { task = "api:gen" },
+  "git diff --exit-code backend/openapi.json frontend/src/api/generated",
+]
 
 # --- Tests -----------------------------------------------------------------
 

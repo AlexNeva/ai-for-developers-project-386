@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createBooking, createEventType, getEventType, getHostConfig, listEventTypes, listEventTypeSlots, type Options } from '../sdk.gen';
-import type { CreateBookingData, CreateBookingError, CreateBookingResponse, CreateEventTypeData, CreateEventTypeError, CreateEventTypeResponse, GetEventTypeData, GetEventTypeError, GetEventTypeResponse, GetHostConfigData, GetHostConfigResponse, ListEventTypesData, ListEventTypeSlotsData, ListEventTypeSlotsError, ListEventTypeSlotsResponse, ListEventTypesResponse } from '../types.gen';
+import { createBooking, createEventType, getEventType, getHostConfig, listEventTypes, listEventTypeSlots, listUpcomingBookings, type Options } from '../sdk.gen';
+import type { CreateBookingData, CreateBookingError, CreateBookingResponse, CreateEventTypeData, CreateEventTypeError, CreateEventTypeResponse, GetEventTypeData, GetEventTypeError, GetEventTypeResponse, GetHostConfigData, GetHostConfigResponse, ListEventTypesData, ListEventTypeSlotsData, ListEventTypeSlotsError, ListEventTypeSlotsResponse, ListEventTypesResponse, ListUpcomingBookingsData, ListUpcomingBookingsError, ListUpcomingBookingsResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -179,3 +179,21 @@ export const createBookingMutation = (options?: Partial<Options<CreateBookingDat
     };
     return mutationOptions;
 };
+
+export const listUpcomingBookingsQueryKey = (options?: Options<ListUpcomingBookingsData>) => createQueryKey('listUpcomingBookings', options);
+
+/**
+ * Список предстоящих бронирований
+ */
+export const listUpcomingBookingsOptions = (options?: Options<ListUpcomingBookingsData>) => queryOptions<ListUpcomingBookingsResponse, ListUpcomingBookingsError, ListUpcomingBookingsResponse, ReturnType<typeof listUpcomingBookingsQueryKey>>({
+    queryFn: async ({ queryKey, signal }) => {
+        const { data } = await listUpcomingBookings({
+            ...options,
+            ...queryKey[0],
+            signal,
+            throwOnError: true
+        });
+        return data;
+    },
+    queryKey: listUpcomingBookingsQueryKey(options)
+});
