@@ -101,6 +101,64 @@ export type CreateEventTypeResponses = {
 
 export type CreateEventTypeResponse = CreateEventTypeResponses[keyof CreateEventTypeResponses];
 
+export type ListEventTypeSlotsData = {
+    body?: never;
+    path: {
+        eventTypeId: string;
+    };
+    query?: {
+        from?: string;
+        to?: string;
+    };
+    url: '/api/event-types/{eventTypeId}/slots';
+};
+
+export type ListEventTypeSlotsErrors = {
+    /**
+     * Response for status 404
+     */
+    404: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+    /**
+     * Response for status 422
+     */
+    422: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+};
+
+export type ListEventTypeSlotsError = ListEventTypeSlotsErrors[keyof ListEventTypeSlotsErrors];
+
+export type ListEventTypeSlotsResponses = {
+    /**
+     * Response for status 200
+     */
+    200: {
+        timezone: string;
+        slots: Array<{
+            startAt: string;
+            endAt: string;
+        }>;
+    };
+};
+
+export type ListEventTypeSlotsResponse = ListEventTypeSlotsResponses[keyof ListEventTypeSlotsResponses];
+
 export type GetEventTypeData = {
     body?: never;
     path: {

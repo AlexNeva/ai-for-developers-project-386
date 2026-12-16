@@ -102,10 +102,16 @@ describe("public event types page", () => {
     expect(attempt).toBe(2);
   });
 
-  it("navigates to the booking stub when a card is clicked", async () => {
+  it("navigates to the booking page when a card is clicked", async () => {
     mockFetch((request) => {
       if (request.path === "/api/event-types") {
         return jsonResponse({ items: eventTypes });
+      }
+      if (request.path === "/api/host-config") {
+        return jsonResponse({ timezone: "Europe/Moscow" });
+      }
+      if (request.path === `/api/event-types/${eventTypes[0]?.id}/slots`) {
+        return jsonResponse({ timezone: "Europe/Moscow", slots: [] });
       }
       if (request.path === `/api/event-types/${eventTypes[0]?.id}`) {
         return jsonResponse(eventTypes[0]);
@@ -176,16 +182,28 @@ describe("public event types page", () => {
   });
 
   it("shows an error with retry on direct entry to /book/$eventTypeId", async () => {
-    let attempt = 0;
-    mockFetch(() => {
-      attempt += 1;
-      if (attempt === 1) {
-        return jsonResponse(
-          { error: { code: "INTERNAL_ERROR", message: "boom" } },
-          500,
-        );
+    let eventTypeAttempts = 0;
+    mockFetch((request) => {
+      if (request.path === "/api/host-config") {
+        return jsonResponse({ timezone: "Europe/Moscow" });
       }
-      return jsonResponse(eventTypes[0]);
+      if (request.path.endsWith("/slots")) {
+        return jsonResponse({ timezone: "Europe/Moscow", slots: [] });
+      }
+      if (request.path === `/api/event-types/${eventTypes[0]?.id}`) {
+        eventTypeAttempts += 1;
+        if (eventTypeAttempts === 1) {
+          return jsonResponse(
+            { error: { code: "INTERNAL_ERROR", message: "boom" } },
+            500,
+          );
+        }
+        return jsonResponse(eventTypes[0]);
+      }
+      return jsonResponse(
+        { error: { code: "NOT_FOUND", message: "not found" } },
+        404,
+      );
     });
     const user = userEvent.setup();
     await renderApp(`/book/${eventTypes[0]?.id}`);
@@ -201,6 +219,11 @@ describe("public event types page", () => {
     expect(
       await screen.findByRole("heading", { name: "Звонок 30 минут" }),
     ).toBeInTheDocument();
-    expect(attempt).toBe(2);
+    expect(
+      await screen.findByText(
+        "Время указано в часовом поясе Хоста: Europe/Moscow (UTC+3)",
+      ),
+    ).toBeInTheDocument();
+    expect(eventTypeAttempts).toBe(2);
   });
 });

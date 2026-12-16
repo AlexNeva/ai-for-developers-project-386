@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateEventTypeData, CreateEventTypeErrors, CreateEventTypeResponses, GetEventTypeData, GetEventTypeErrors, GetEventTypeResponses, GetHostConfigData, GetHostConfigResponses, ListEventTypesData, ListEventTypesResponses } from './types.gen';
+import type { CreateEventTypeData, CreateEventTypeErrors, CreateEventTypeResponses, GetEventTypeData, GetEventTypeErrors, GetEventTypeResponses, GetHostConfigData, GetHostConfigResponses, ListEventTypesData, ListEventTypeSlotsData, ListEventTypeSlotsErrors, ListEventTypeSlotsResponses, ListEventTypesResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -40,6 +40,11 @@ export const createEventType = <ThrowOnError extends boolean = false>(options: O
         ...options.headers
     }
 });
+
+/**
+ * Получить доступные слоты типа события
+ */
+export const listEventTypeSlots = <ThrowOnError extends boolean = false>(options: Options<ListEventTypeSlotsData, ThrowOnError>): RequestResult<ListEventTypeSlotsResponses, ListEventTypeSlotsErrors, ThrowOnError> => (options.client ?? client).get<ListEventTypeSlotsResponses, ListEventTypeSlotsErrors, ThrowOnError>({ url: '/api/event-types/{eventTypeId}/slots', ...options });
 
 /**
  * Получить тип события
