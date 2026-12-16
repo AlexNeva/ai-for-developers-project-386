@@ -1,7 +1,16 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { systemClock } from "./clock";
+import { createStaticFiles } from "./staticFiles";
 import { cleanupTempDirs, createTestApp, request } from "./testHarness";
 
 afterEach(() => {
@@ -16,6 +25,53 @@ describe("createApp", () => {
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe("Hello Elysia");
+  });
+
+  test("serves the frontend build and SPA routes when static files are configured", async () => {
+    const dist = mkdtempSync(join(tmpdir(), "callme-dist-"));
+    try {
+      writeFileSync(
+        join(dist, "index.html"),
+        "<!doctype html><div id=root></div>",
+      );
+      mkdirSync(join(dist, "assets"));
+      writeFileSync(join(dist, "assets", "app.js"), "console.log('ok')");
+
+      const staticFiles = createStaticFiles(dist);
+      expect(staticFiles).not.toBeNull();
+      const { app } = createTestApp({ staticFiles });
+
+      const root = await request(app, "/");
+      expect(root.status).toBe(200);
+      expect(root.headers.get("content-type")).toContain("text/html");
+      expect(await root.text()).toContain("<div id=root>");
+
+      const asset = await request(app, "/assets/app.js");
+      expect(asset.status).toBe(200);
+      expect(await asset.text()).toBe("console.log('ok')");
+
+      const spaRoute = await request(app, "/book/example");
+      expect(spaRoute.status).toBe(200);
+      expect(await spaRoute.text()).toContain("<div id=root>");
+
+      for (const path of [
+        "/assets/missing.js",
+        "/../package.json",
+        "/api/unknown",
+      ]) {
+        const response = await request(app, path);
+        expect(response.status).toBe(404);
+        const body = (await response.json()) as {
+          error: { code: string };
+        };
+        expect(body.error.code).toBe("NOT_FOUND");
+      }
+
+      const openapi = await request(app, "/openapi/json");
+      expect(openapi.status).toBe(200);
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
   });
 
   test("returns unified NOT_FOUND envelope for unknown routes", async () => {

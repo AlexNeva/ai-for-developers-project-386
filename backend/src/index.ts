@@ -1,6 +1,8 @@
+import { resolve } from "node:path";
 import { createApp } from "./app";
 import { systemClock } from "./clock";
 import { ConfigError, loadConfig } from "./config";
+import { createStaticFiles } from "./staticFiles";
 
 let loadedConfig: ReturnType<typeof loadConfig>;
 
@@ -14,13 +16,20 @@ try {
   throw error;
 }
 
+const defaultFrontendDist = resolve(import.meta.dir, "../../frontend/dist");
+const frontendDist =
+  process.env.FRONTEND_DIST ??
+  (process.env.NODE_ENV === "production" ? defaultFrontendDist : undefined);
+const staticFiles = frontendDist ? createStaticFiles(frontendDist) : null;
+
 const app = createApp({
   config: loadedConfig.config,
   clock: systemClock,
   databasePath: loadedConfig.databasePath,
+  staticFiles,
 });
 
-app.listen(3000);
+app.listen({ port: loadedConfig.port, hostname: "0.0.0.0" });
 
 console.log(
   `🦊 Elysia is running at ${app.server?.hostname}:${app.server?.port}`,

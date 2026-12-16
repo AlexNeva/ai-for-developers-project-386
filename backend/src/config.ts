@@ -26,12 +26,14 @@ export interface HostConfig {
 export interface LoadedConfig {
   config: HostConfig;
   databasePath: string;
+  port: number;
 }
 
 const WEEKDAY_SET = new Set<string>(WEEKDAYS);
 const HH_MM_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MIN_SECRET_LENGTH = 32;
 const DEFAULT_DATABASE_PATH = "data/callme.sqlite";
+const DEFAULT_PORT = 3000;
 
 export class ConfigError extends Error {
   readonly field: string;
@@ -177,6 +179,20 @@ function parseWorkingHours(raw: string): WorkingHours {
   return workingHours;
 }
 
+function parsePort(raw: string | undefined): number {
+  if (raw === undefined) {
+    return DEFAULT_PORT;
+  }
+  if (!/^\d+$/.test(raw)) {
+    throw new ConfigError("PORT", "must be an integer between 1 and 65535");
+  }
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new ConfigError("PORT", "must be an integer between 1 and 65535");
+  }
+  return port;
+}
+
 export function loadConfig(
   env: Record<string, string | undefined>,
 ): LoadedConfig {
@@ -206,5 +222,6 @@ export function loadConfig(
   return {
     config: { timezone, workingHours, secret },
     databasePath,
+    port: parsePort(env.PORT),
   };
 }

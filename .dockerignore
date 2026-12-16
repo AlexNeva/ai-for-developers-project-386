@@ -1,0 +1,11 @@
+.git
+.github
+.DS_Store
+.agents
+**/node_modules
+**/dist
+**/coverage
+backend/data
+*.sqlite
+*.sqlite-*
+*.log
