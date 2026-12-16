@@ -146,7 +146,14 @@ test "$body" = "Hello Elysia"
 
 [tasks.check]
 description = "All checks: Biome lint/format, TypeScript, smoke test, and OpenAPI freshness (same command runs in CI)"
-depends = ["lint", "typecheck", "smoke", "api:check"]
+daemons = "backend"
+# Sequential: api:check regenerates frontend/src/api/generated, which must not race typecheck/tests.
+run = [
+  { task = "api:check" },
+  { task = "lint" },
+  { task = "typecheck" },
+  { task = "smoke" },
+]
 
 # --- Hooks -----------------------------------------------------------------
 # postinstall: after `mise install` (tools) also install project dependencies
