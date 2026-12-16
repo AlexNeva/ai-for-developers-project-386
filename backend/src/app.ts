@@ -1,17 +1,16 @@
 import { openapi } from "@elysia/openapi";
 import { Type } from "@sinclair/typebox";
 import { Elysia, t } from "elysia";
-import { isAuthorized } from "./auth";
-import { insertBooking, validateCreateBookingInput } from "./bookings";
+import { createHostAuthorizer } from "./auth";
+import {
+  insertBooking,
+  listUpcomingBookings,
+  validateCreateBookingInput,
+} from "./bookings";
 import type { Clock } from "./clock";
 import type { HostConfig } from "./config";
 import { openDatabase } from "./database";
-import {
-  AppError,
-  type ErrorDetail,
-  errorBody,
-  FIXED_ERROR_MESSAGES,
-} from "./errors";
+import { AppError, type ErrorDetail, errorBody } from "./errors";
 import {
   findEventType,
   insertEventType,
@@ -97,6 +96,7 @@ export function createApp({
   busyTimeoutMs,
 }: CreateAppOptions) {
   const db = openDatabase(databasePath, busyTimeoutMs);
+  const authorizeHost = createHostAuthorizer(config.secret, clock);
 
   return new Elysia()
     .decorate("hostConfig", config)
@@ -341,6 +341,31 @@ export function createApp({
         },
       },
     )
+    .get(
+      "/api/host/bookings",
+      ({ db: database, clock: appClock }) => ({
+        items: listUpcomingBookings(database, appClock),
+      }),
+      {
+        transform({ request, server }) {
+          authorizeHost(request, server);
+        },
+        response: {
+          200: t.Object({
+            items: t.Array(bookingSchema),
+          }),
+          401: errorEnvelopeSchema,
+          429: errorEnvelopeSchema,
+          503: errorEnvelopeSchema,
+        },
+        detail: {
+          operationId: "listUpcomingBookings",
+          summary: "Список предстоящих бронирований",
+          tags: ["Bookings"],
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    )
     .post(
       "/api/event-types",
       ({ body, db: database, clock: appClock, set }) => {
@@ -359,16 +384,8 @@ export function createApp({
         return created;
       },
       {
-        transform({ request }) {
-          if (
-            !isAuthorized(request.headers.get("authorization"), config.secret)
-          ) {
-            throw new AppError(
-              401,
-              "UNAUTHORIZED",
-              FIXED_ERROR_MESSAGES.UNAUTHORIZED,
-            );
-          }
+        transform({ request, server }) {
+          authorizeHost(request, server);
         },
         body: t.Object({
           title: t.String(),
@@ -379,6 +396,7 @@ export function createApp({
           201: eventTypeSchema,
           401: errorEnvelopeSchema,
           422: errorEnvelopeSchema,
+          429: errorEnvelopeSchema,
         },
         detail: {
           operationId: "createEventType",

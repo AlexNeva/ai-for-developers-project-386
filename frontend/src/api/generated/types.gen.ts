@@ -83,6 +83,19 @@ export type CreateEventTypeErrors = {
             }>;
         };
     };
+    /**
+     * Response for status 429
+     */
+    429: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
 };
 
 export type CreateEventTypeError = CreateEventTypeErrors[keyof CreateEventTypeErrors];
@@ -287,3 +300,74 @@ export type CreateBookingResponses = {
 };
 
 export type CreateBookingResponse = CreateBookingResponses[keyof CreateBookingResponses];
+
+export type ListUpcomingBookingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/host/bookings';
+};
+
+export type ListUpcomingBookingsErrors = {
+    /**
+     * Response for status 401
+     */
+    401: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+    /**
+     * Response for status 429
+     */
+    429: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+    /**
+     * Response for status 503
+     */
+    503: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+};
+
+export type ListUpcomingBookingsError = ListUpcomingBookingsErrors[keyof ListUpcomingBookingsErrors];
+
+export type ListUpcomingBookingsResponses = {
+    /**
+     * Response for status 200
+     */
+    200: {
+        items: Array<{
+            id: string;
+            eventTypeId: string;
+            startAt: string;
+            endAt: string;
+            guestName: string;
+            guestEmail: string;
+            guestNote: string | null;
+            createdAt: string;
+        }>;
+    };
+};
+
+export type ListUpcomingBookingsResponse = ListUpcomingBookingsResponses[keyof ListUpcomingBookingsResponses];

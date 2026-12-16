@@ -24,6 +24,7 @@ export interface ErrorEnvelope {
 
 export const FIXED_ERROR_MESSAGES = {
   UNAUTHORIZED: "Требуется верный секрет Хоста.",
+  TOO_MANY_ATTEMPTS: "Слишком много неудачных попыток. Попробуйте позже.",
   SLOT_CONFLICT: "Это время уже занято. Выберите другой слот.",
   STORAGE_BUSY: "Сервис временно недоступен. Попробуйте ещё раз.",
 } as const;
