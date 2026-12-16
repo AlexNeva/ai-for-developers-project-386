@@ -5,13 +5,18 @@ function SiteLayout() {
   return (
     <div className="flex min-h-svh flex-col bg-background text-foreground">
       <header className="border-b">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-3 sm:px-6">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <Link to="/" className="text-lg font-semibold tracking-tight">
             callMe
           </Link>
-          <Link to="/booking" className={buttonVariants()}>
-            Записаться на звонок
-          </Link>
+          <nav className="flex items-center gap-1">
+            <Link to="/" className={buttonVariants({ variant: "ghost" })}>
+              Записаться
+            </Link>
+            <Link to="/host" className={buttonVariants({ variant: "ghost" })}>
+              Хост
+            </Link>
+          </nav>
         </div>
       </header>
 

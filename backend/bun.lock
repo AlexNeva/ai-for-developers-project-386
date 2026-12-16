@@ -6,6 +6,7 @@
       "name": "elysia",
       "dependencies": {
         "@elysia/openapi": "^1.4.17",
+        "@sinclair/typebox": "0.34.52",
         "elysia": "latest",
       },
       "devDependencies": {
