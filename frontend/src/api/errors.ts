@@ -1,0 +1,43 @@
+export const LOAD_ERROR_MESSAGE =
+  "Не удалось загрузить данные. Попробуйте ещё раз.";
+export const UNAUTHORIZED_ERROR_MESSAGE = "Требуется верный секрет Хоста.";
+
+export interface ErrorDetail {
+  field: string;
+  message: string;
+}
+
+export interface ApiErrorInfo {
+  code: string | null;
+  message: string | null;
+  details: ErrorDetail[];
+}
+
+function isErrorDetail(value: unknown): value is ErrorDetail {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { field?: unknown }).field === "string" &&
+    typeof (value as { message?: unknown }).message === "string"
+  );
+}
+
+export function readApiError(error: unknown): ApiErrorInfo {
+  if (typeof error === "object" && error !== null && "error" in error) {
+    const envelope = (error as { error?: unknown }).error;
+    if (typeof envelope === "object" && envelope !== null) {
+      const { code, message, details } = envelope as {
+        code?: unknown;
+        message?: unknown;
+        details?: unknown;
+      };
+      return {
+        code: typeof code === "string" ? code : null,
+        message: typeof message === "string" ? message : null,
+        details: Array.isArray(details) ? details.filter(isErrorDetail) : [],
+      };
+    }
+  }
+
+  return { code: null, message: null, details: [] };
+}

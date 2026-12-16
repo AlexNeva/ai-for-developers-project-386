@@ -89,6 +89,10 @@ run = "pnpm api:gen"
 description = "Export backend OpenAPI spec, then generate the frontend API client"
 run = [{ task = "api:spec" }, { task = "api:client" }]
 
+[tasks."api:check"]
+description = "Fail when backend/openapi.json or generated frontend client is stale"
+run = "git diff --exit-code backend/openapi.json frontend/src/api/generated"
+
 # --- Tests -----------------------------------------------------------------
 
 [tasks."test:backend"]
@@ -138,8 +142,8 @@ test "$body" = "Hello Elysia"
 """
 
 [tasks.check]
-description = "All checks: Biome lint/format, TypeScript, and smoke test (same command runs in CI)"
-depends = ["lint", "typecheck", "smoke"]
+description = "All checks: Biome lint/format, TypeScript, smoke test, and OpenAPI freshness (same command runs in CI)"
+depends = ["lint", "typecheck", "smoke", "api:check"]
 
 # --- Hooks -----------------------------------------------------------------
 # postinstall: after `mise install` (tools) also install project dependencies

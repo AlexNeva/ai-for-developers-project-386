@@ -1,14 +1,74 @@
 import { openapi } from "@elysia/openapi";
-import { Elysia } from "elysia";
+import { Type } from "@sinclair/typebox";
+import { Elysia, t } from "elysia";
+import { isAuthorized } from "./auth";
 import type { Clock } from "./clock";
 import type { HostConfig } from "./config";
 import { openDatabase } from "./database";
-import { AppError, errorBody } from "./errors";
+import {
+  AppError,
+  type ErrorDetail,
+  errorBody,
+  FIXED_ERROR_MESSAGES,
+} from "./errors";
+import {
+  findEventType,
+  insertEventType,
+  listEventTypes,
+  validateCreateEventTypeInput,
+} from "./eventTypes";
 
 export interface CreateAppOptions {
   config: HostConfig;
   clock: Clock;
   databasePath: string;
+}
+
+const eventTypeSchema = t.Object({
+  id: t.String(),
+  title: t.String(),
+  description: t.String(),
+  durationMinutes: Type.Integer(),
+});
+
+const errorEnvelopeSchema = t.Object({
+  error: t.Object({
+    code: t.String(),
+    message: t.String(),
+    details: t.Optional(
+      t.Array(
+        t.Object({
+          field: t.String(),
+          message: t.String(),
+        }),
+      ),
+    ),
+  }),
+});
+
+function validationDetails(error: unknown): ErrorDetail[] {
+  const all = (
+    error as {
+      all?: Array<{ path?: string; message?: string }>;
+    }
+  ).all;
+
+  if (!Array.isArray(all)) {
+    return [{ field: "body", message: "Некорректные данные запроса." }];
+  }
+
+  const details = all.map((item) => {
+    const field =
+      (item.path ?? "").replace(/^\//, "").split("/").join(".") || "body";
+    return {
+      field,
+      message: item.message ?? "Некорректное значение.",
+    };
+  });
+
+  return details.length > 0
+    ? details
+    : [{ field: "body", message: "Некорректные данные запроса." }];
 }
 
 export function createApp({ config, clock, databasePath }: CreateAppOptions) {
@@ -26,6 +86,14 @@ export function createApp({ config, clock, databasePath }: CreateAppOptions) {
             title: "callMe API",
             version: "1.0.0",
           },
+          components: {
+            securitySchemes: {
+              bearerAuth: {
+                type: "http",
+                scheme: "bearer",
+              },
+            },
+          },
         },
       }),
     )
@@ -33,6 +101,20 @@ export function createApp({ config, clock, databasePath }: CreateAppOptions) {
       if (code === "NOT_FOUND") {
         set.status = 404;
         return errorBody("NOT_FOUND", "Маршрут не найден.");
+      }
+      if (code === "VALIDATION") {
+        set.status = 422;
+        return errorBody(
+          "VALIDATION_ERROR",
+          "Проверьте корректность полей запроса.",
+          validationDetails(error),
+        );
+      }
+      if (code === "PARSE") {
+        set.status = 422;
+        return errorBody("VALIDATION_ERROR", "Некорректный формат JSON.", [
+          { field: "body", message: "Некорректный JSON." },
+        ]);
       }
       if (error instanceof AppError) {
         set.status = error.status;
@@ -44,5 +126,112 @@ export function createApp({ config, clock, databasePath }: CreateAppOptions) {
     .onStop(() => {
       db.close();
     })
-    .get("/", () => "Hello Elysia", { detail: { hide: true } });
+    .get("/", () => "Hello Elysia", { detail: { hide: true } })
+    .get(
+      "/api/host-config",
+      ({ hostConfig }) => ({ timezone: hostConfig.timezone }),
+      {
+        response: {
+          200: t.Object({
+            timezone: t.String(),
+          }),
+        },
+        detail: {
+          operationId: "getHostConfig",
+          summary: "Получить конфигурацию Хоста",
+          tags: ["Config"],
+        },
+      },
+    )
+    .get(
+      "/api/event-types",
+      ({ db: database }) => ({ items: listEventTypes(database) }),
+      {
+        response: {
+          200: t.Object({
+            items: t.Array(eventTypeSchema),
+          }),
+        },
+        detail: {
+          operationId: "listEventTypes",
+          summary: "Список типов событий",
+          tags: ["EventTypes"],
+        },
+      },
+    )
+    .get(
+      "/api/event-types/:eventTypeId",
+      ({ params, db: database }) => {
+        const eventType = findEventType(database, params.eventTypeId);
+        if (!eventType) {
+          throw new AppError(
+            404,
+            "EVENT_TYPE_NOT_FOUND",
+            "Тип события не найден.",
+          );
+        }
+        return eventType;
+      },
+      {
+        params: t.Object({
+          eventTypeId: t.String(),
+        }),
+        response: {
+          200: eventTypeSchema,
+          404: errorEnvelopeSchema,
+        },
+        detail: {
+          operationId: "getEventType",
+          summary: "Получить тип события",
+          tags: ["EventTypes"],
+        },
+      },
+    )
+    .post(
+      "/api/event-types",
+      ({ body, db: database, clock: appClock, set }) => {
+        const validation = validateCreateEventTypeInput(body);
+        if (!validation.ok) {
+          throw new AppError(
+            422,
+            "VALIDATION_ERROR",
+            "Проверьте корректность полей запроса.",
+            validation.details,
+          );
+        }
+
+        const created = insertEventType(database, appClock, validation.value);
+        set.status = 201;
+        return created;
+      },
+      {
+        transform({ request }) {
+          if (
+            !isAuthorized(request.headers.get("authorization"), config.secret)
+          ) {
+            throw new AppError(
+              401,
+              "UNAUTHORIZED",
+              FIXED_ERROR_MESSAGES.UNAUTHORIZED,
+            );
+          }
+        },
+        body: t.Object({
+          title: t.String(),
+          description: t.Optional(t.String()),
+          durationMinutes: Type.Integer(),
+        }),
+        response: {
+          201: eventTypeSchema,
+          401: errorEnvelopeSchema,
+          422: errorEnvelopeSchema,
+        },
+        detail: {
+          operationId: "createEventType",
+          summary: "Создать тип события",
+          tags: ["EventTypes"],
+          security: [{ bearerAuth: [] }],
+        },
+      },
+    );
 }
