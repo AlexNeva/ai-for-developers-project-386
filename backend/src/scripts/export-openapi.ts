@@ -1,5 +1,17 @@
 import { writeFile } from "node:fs/promises";
-import { app } from "../app";
+import { createApp } from "../app";
+import { systemClock } from "../clock";
+import { defaultWorkingHours } from "../config";
+
+const app = createApp({
+  config: {
+    timezone: "UTC",
+    workingHours: defaultWorkingHours(),
+    secret: "openapi-export-placeholder-secret",
+  },
+  clock: systemClock,
+  databasePath: ":memory:",
+});
 
 const response = await app.handle(new Request("http://localhost/openapi/json"));
 
