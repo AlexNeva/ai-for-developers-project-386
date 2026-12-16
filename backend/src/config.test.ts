@@ -41,6 +41,15 @@ describe("loadConfig", () => {
     expect(result.config.workingHours).toEqual(defaultHours);
     expect(result.config.secret).toBe(secret);
     expect(result.databasePath).toBe("data/callme.sqlite");
+    expect(result.port).toBe(3000);
+  });
+
+  test("reads PORT and rejects invalid port values", () => {
+    expect(loadConfig({ HOST_SECRET: secret, PORT: "8080" }).port).toBe(8080);
+
+    for (const port of ["", "0", "65536", "-1", "abc", "3000.5"]) {
+      expectConfigError({ HOST_SECRET: secret, PORT: port }, "PORT");
+    }
   });
 
   test("reads all provided values", () => {

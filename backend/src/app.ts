@@ -36,12 +36,14 @@ import {
   listBookingIntervals,
   validateSlotRangeQuery,
 } from "./slots";
+import type { StaticFiles } from "./staticFiles";
 
 export interface CreateAppOptions {
   config: HostConfig;
   clock: Clock;
   databasePath: string;
   busyTimeoutMs?: number;
+  staticFiles?: StaticFiles | null;
 }
 
 const eventTypeSchema = t.Object({
@@ -122,11 +124,12 @@ export function createApp({
   clock,
   databasePath,
   busyTimeoutMs,
+  staticFiles,
 }: CreateAppOptions) {
   const db = openDatabase(databasePath, busyTimeoutMs);
   const authorizeHost = createHostAuthorizer(config.secret, clock);
 
-  return new Elysia()
+  const app = new Elysia()
     .decorate("hostConfig", config)
     .decorate("clock", clock)
     .decorate("db", db)
@@ -192,7 +195,9 @@ export function createApp({
     .onStop(() => {
       db.close();
     })
-    .get("/", () => "Hello Elysia", { detail: { hide: true } })
+    .get("/", async () => (await staticFiles?.serve("/")) ?? "Hello Elysia", {
+      detail: { hide: true },
+    })
     .get(
       "/api/host-config",
       ({ hostConfig }) => ({ timezone: hostConfig.timezone }),
@@ -403,4 +408,20 @@ export function createApp({
         },
       },
     );
+
+  if (staticFiles) {
+    app.get("/*", async ({ request }) => {
+      const pathname = new URL(request.url, "http://localhost").pathname;
+      if (pathname === "/api" || pathname.startsWith("/api/")) {
+        throw notFoundError();
+      }
+      const response = await staticFiles.serve(pathname);
+      if (!response) {
+        throw notFoundError();
+      }
+      return response;
+    });
+  }
+
+  return app;
 }

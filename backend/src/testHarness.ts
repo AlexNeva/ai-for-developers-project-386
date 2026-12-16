@@ -11,6 +11,7 @@ import {
   type WorkingHours,
   type WorkingInterval,
 } from "./config";
+import type { createStaticFiles } from "./staticFiles";
 
 export type TestApp = ReturnType<typeof createApp>;
 
@@ -49,6 +50,7 @@ export interface TestAppOptions {
   config?: Partial<HostConfig>;
   databasePath?: string;
   busyTimeoutMs?: number;
+  staticFiles?: ReturnType<typeof createStaticFiles>;
 }
 
 export function createTestApp(options: TestAppOptions = {}) {
@@ -65,6 +67,7 @@ export function createTestApp(options: TestAppOptions = {}) {
     clock: options.clock ?? fixedClock,
     databasePath,
     busyTimeoutMs: options.busyTimeoutMs,
+    staticFiles: options.staticFiles,
   });
   return { app, databasePath };
 }
