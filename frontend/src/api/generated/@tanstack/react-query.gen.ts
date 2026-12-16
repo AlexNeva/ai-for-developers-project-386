@@ -3,8 +3,8 @@
 import { type DefaultError, queryOptions, type UseMutationOptions } from '@tanstack/react-query';
 
 import { client } from '../client.gen';
-import { createEventType, getEventType, getHostConfig, listEventTypes, listEventTypeSlots, type Options } from '../sdk.gen';
-import type { CreateEventTypeData, CreateEventTypeError, CreateEventTypeResponse, GetEventTypeData, GetEventTypeError, GetEventTypeResponse, GetHostConfigData, GetHostConfigResponse, ListEventTypesData, ListEventTypeSlotsData, ListEventTypeSlotsError, ListEventTypeSlotsResponse, ListEventTypesResponse } from '../types.gen';
+import { createBooking, createEventType, getEventType, getHostConfig, listEventTypes, listEventTypeSlots, type Options } from '../sdk.gen';
+import type { CreateBookingData, CreateBookingError, CreateBookingResponse, CreateEventTypeData, CreateEventTypeError, CreateEventTypeResponse, GetEventTypeData, GetEventTypeError, GetEventTypeResponse, GetHostConfigData, GetHostConfigResponse, ListEventTypesData, ListEventTypeSlotsData, ListEventTypeSlotsError, ListEventTypeSlotsResponse, ListEventTypesResponse } from '../types.gen';
 
 export type QueryKey<TOptions extends Options> = [
     Pick<TOptions, 'baseUrl' | 'body' | 'headers' | 'path' | 'query'> & {
@@ -159,3 +159,23 @@ export const getEventTypeOptions = (options: Options<GetEventTypeData>) => query
     },
     queryKey: getEventTypeQueryKey(options)
 });
+
+export const createBookingMutationKey = (options?: Partial<Options<CreateBookingData>>) => createMutationKey('createBooking', options);
+
+/**
+ * Создать бронирование
+ */
+export const createBookingMutation = (options?: Partial<Options<CreateBookingData>>): UseMutationOptions<CreateBookingResponse, CreateBookingError, Options<CreateBookingData>> => {
+    const mutationOptions: UseMutationOptions<CreateBookingResponse, CreateBookingError, Options<CreateBookingData>> = {
+        mutationFn: async (fnOptions) => {
+            const { data } = await createBooking({
+                ...options,
+                ...fnOptions,
+                throwOnError: true
+            });
+            return data;
+        },
+        mutationKey: createBookingMutationKey(options)
+    };
+    return mutationOptions;
+};

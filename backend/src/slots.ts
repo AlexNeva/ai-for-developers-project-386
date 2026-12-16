@@ -311,13 +311,12 @@ export interface GenerateSlotsInput {
   bookings: BookingInterval[];
 }
 
-export function generateAvailableSlots({
+function generateSlotCandidates({
   config,
   clock,
   durationMinutes,
   range,
-  bookings,
-}: GenerateSlotsInput): Slot[] {
+}: Omit<GenerateSlotsInput, "bookings">): Slot[] {
   const now = clock.now();
   const nowMs = now.getTime();
   const today = hostLocalDateParts(now, config.timezone);
@@ -388,13 +387,6 @@ export function generateAvailableSlots({
         if (startMs <= nowMs) {
           continue;
         }
-        if (
-          bookings.some(
-            (booking) => startMs < booking.endMs && booking.startMs < endMs,
-          )
-        ) {
-          continue;
-        }
 
         const slot: Slot = {
           startAt: new Date(startMs).toISOString(),
@@ -416,4 +408,46 @@ export function generateAvailableSlots({
   );
 
   return slots;
+}
+
+export function generateAvailableSlots(input: GenerateSlotsInput): Slot[] {
+  const slots = generateSlotCandidates(input);
+
+  if (input.bookings.length === 0) {
+    return slots;
+  }
+
+  return slots.filter((slot) => {
+    const startMs = Date.parse(slot.startAt);
+    const endMs = Date.parse(slot.endAt);
+    return !input.bookings.some(
+      (booking) => startMs < booking.endMs && booking.startMs < endMs,
+    );
+  });
+}
+
+export function isValidSlotStart({
+  config,
+  clock,
+  durationMinutes,
+  startAtMs,
+}: {
+  config: HostConfig;
+  clock: Clock;
+  durationMinutes: number;
+  startAtMs: number;
+}): boolean {
+  if (!Number.isFinite(startAtMs)) {
+    return false;
+  }
+
+  const localDate = hostLocalDateParts(new Date(startAtMs), config.timezone);
+  const candidates = generateSlotCandidates({
+    config,
+    clock,
+    durationMinutes,
+    range: { from: localDate, to: localDate },
+  });
+
+  return candidates.some((slot) => Date.parse(slot.startAt) === startAtMs);
 }

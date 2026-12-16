@@ -2,6 +2,7 @@ import { openapi } from "@elysia/openapi";
 import { Type } from "@sinclair/typebox";
 import { Elysia, t } from "elysia";
 import { isAuthorized } from "./auth";
+import { insertBooking, validateCreateBookingInput } from "./bookings";
 import type { Clock } from "./clock";
 import type { HostConfig } from "./config";
 import { openDatabase } from "./database";
@@ -19,6 +20,7 @@ import {
 } from "./eventTypes";
 import {
   generateAvailableSlots,
+  isValidSlotStart,
   listBookingIntervals,
   validateSlotRangeQuery,
 } from "./slots";
@@ -27,6 +29,7 @@ export interface CreateAppOptions {
   config: HostConfig;
   clock: Clock;
   databasePath: string;
+  busyTimeoutMs?: number;
 }
 
 const eventTypeSchema = t.Object({
@@ -34,6 +37,17 @@ const eventTypeSchema = t.Object({
   title: t.String(),
   description: t.String(),
   durationMinutes: Type.Integer(),
+});
+
+const bookingSchema = t.Object({
+  id: t.String(),
+  eventTypeId: t.String(),
+  startAt: t.String(),
+  endAt: t.String(),
+  guestName: t.String(),
+  guestEmail: t.String(),
+  guestNote: t.Union([t.String(), t.Null()]),
+  createdAt: t.String(),
 });
 
 const errorEnvelopeSchema = t.Object({
@@ -76,8 +90,13 @@ function validationDetails(error: unknown): ErrorDetail[] {
     : [{ field: "body", message: "Некорректные данные запроса." }];
 }
 
-export function createApp({ config, clock, databasePath }: CreateAppOptions) {
-  const db = openDatabase(databasePath);
+export function createApp({
+  config,
+  clock,
+  databasePath,
+  busyTimeoutMs,
+}: CreateAppOptions) {
+  const db = openDatabase(databasePath, busyTimeoutMs);
 
   return new Elysia()
     .decorate("hostConfig", config)
@@ -253,6 +272,72 @@ export function createApp({ config, clock, databasePath }: CreateAppOptions) {
           operationId: "getEventType",
           summary: "Получить тип события",
           tags: ["EventTypes"],
+        },
+      },
+    )
+    .post(
+      "/api/bookings",
+      ({ body, db: database, hostConfig, clock: appClock, set }) => {
+        const validation = validateCreateBookingInput(body);
+        if (!validation.ok) {
+          throw new AppError(
+            422,
+            "VALIDATION_ERROR",
+            "Проверьте корректность полей запроса.",
+            validation.details,
+          );
+        }
+
+        const eventType = findEventType(database, validation.value.eventTypeId);
+        if (!eventType) {
+          throw new AppError(
+            404,
+            "EVENT_TYPE_NOT_FOUND",
+            "Тип события не найден.",
+          );
+        }
+
+        if (
+          !isValidSlotStart({
+            config: hostConfig,
+            clock: appClock,
+            durationMinutes: eventType.durationMinutes,
+            startAtMs: validation.value.startAtMs,
+          })
+        ) {
+          throw new AppError(
+            422,
+            "SLOT_INVALID",
+            "Выбранное время недоступно для бронирования.",
+          );
+        }
+
+        const created = insertBooking(database, appClock, {
+          ...validation.value,
+          durationMinutes: eventType.durationMinutes,
+        });
+        set.status = 201;
+        return created;
+      },
+      {
+        body: t.Object({
+          eventTypeId: t.String(),
+          startAt: t.String(),
+          guestName: t.String(),
+          guestEmail: t.String(),
+          guestNote: t.Optional(t.String()),
+        }),
+        response: {
+          201: bookingSchema,
+          404: errorEnvelopeSchema,
+          409: errorEnvelopeSchema,
+          422: errorEnvelopeSchema,
+          503: errorEnvelopeSchema,
+        },
+        detail: {
+          operationId: "createBooking",
+          summary: "Создать бронирование",
+          tags: ["Bookings"],
         },
       },
     )
