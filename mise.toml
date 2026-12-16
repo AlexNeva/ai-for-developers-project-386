@@ -15,6 +15,8 @@ gh = "2.107.0"
 
 [env]
 NODE_ENV = "development"
+# Dev-only host secret (>=32 chars) required by the backend at process start.
+HOST_SECRET = "callme-dev-only-host-secret-0123456789abcdef"
 
 # --- Install ---------------------------------------------------------------
 
