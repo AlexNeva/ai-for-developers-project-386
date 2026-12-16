@@ -199,3 +199,91 @@ export type GetEventTypeResponses = {
 };
 
 export type GetEventTypeResponse = GetEventTypeResponses[keyof GetEventTypeResponses];
+
+export type CreateBookingData = {
+    body: {
+        eventTypeId: string;
+        startAt: string;
+        guestName: string;
+        guestEmail: string;
+        guestNote?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/bookings';
+};
+
+export type CreateBookingErrors = {
+    /**
+     * Response for status 404
+     */
+    404: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+    /**
+     * Response for status 409
+     */
+    409: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+    /**
+     * Response for status 422
+     */
+    422: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+    /**
+     * Response for status 503
+     */
+    503: {
+        error: {
+            code: string;
+            message: string;
+            details?: Array<{
+                field: string;
+                message: string;
+            }>;
+        };
+    };
+};
+
+export type CreateBookingError = CreateBookingErrors[keyof CreateBookingErrors];
+
+export type CreateBookingResponses = {
+    /**
+     * Response for status 201
+     */
+    201: {
+        id: string;
+        eventTypeId: string;
+        startAt: string;
+        endAt: string;
+        guestName: string;
+        guestEmail: string;
+        guestNote: string | null;
+        createdAt: string;
+    };
+};
+
+export type CreateBookingResponse = CreateBookingResponses[keyof CreateBookingResponses];

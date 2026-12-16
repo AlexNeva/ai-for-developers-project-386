@@ -16,13 +16,16 @@ function ensureParentDirectory(databasePath: string): void {
   }
 }
 
-export function openDatabase(databasePath: string): Database {
+export function openDatabase(
+  databasePath: string,
+  busyTimeoutMs: number = BUSY_TIMEOUT_MS,
+): Database {
   ensureParentDirectory(databasePath);
 
   const db = new Database(databasePath, { create: true });
 
   try {
-    db.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+    db.run(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
     db.run("PRAGMA journal_mode = WAL");
     db.run("PRAGMA foreign_keys = ON");
     applyMigrations(db);
