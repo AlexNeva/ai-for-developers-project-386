@@ -11,7 +11,7 @@ function SiteLayout() {
           </Link>
           <nav className="flex items-center gap-1">
             <Link to="/" className={buttonVariants({ variant: "ghost" })}>
-              Записаться
+              Типы событий
             </Link>
             <Link to="/host" className={buttonVariants({ variant: "ghost" })}>
               Хост

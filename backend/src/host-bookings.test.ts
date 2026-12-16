@@ -1,88 +1,20 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createApp } from "./app";
 import { listUpcomingBookings } from "./bookings";
-import type { Clock } from "./clock";
-import { defaultWorkingHours } from "./config";
-
-const tempDirs: string[] = [];
-const SECRET = "s".repeat(32);
-const authorized = { authorization: `Bearer ${SECRET}` };
-
-function createMutableClock(initial: string) {
-  let current = new Date(initial);
-  const clock: Clock = { now: () => new Date(current) };
-  return {
-    clock,
-    set(iso: string) {
-      current = new Date(iso);
-    },
-    advance(ms: number) {
-      current = new Date(current.getTime() + ms);
-    },
-  };
-}
-
-function createTestApp(
-  options: { clock?: Clock; busyTimeoutMs?: number } = {},
-) {
-  const dir = mkdtempSync(join(tmpdir(), "callme-host-bookings-test-"));
-  tempDirs.push(dir);
-  const databasePath = join(dir, "callme.sqlite");
-  const app = createApp({
-    config: {
-      timezone: "Europe/Moscow",
-      workingHours: defaultWorkingHours(),
-      secret: SECRET,
-    },
-    clock:
-      options.clock ?? createMutableClock("2026-12-16T09:55:00.000Z").clock,
-    databasePath,
-    busyTimeoutMs: options.busyTimeoutMs,
-  });
-  return { app, databasePath };
-}
-
-function request(
-  app: ReturnType<typeof createApp>,
-  path: string,
-  init?: RequestInit,
-) {
-  return app.handle(new Request(`http://localhost${path}`, init));
-}
-
-function postJson(
-  app: ReturnType<typeof createApp>,
-  path: string,
-  body: unknown,
-  headers: Record<string, string> = {},
-) {
-  return request(app, path, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...headers,
-    },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  });
-}
-
-async function createEventType(app: ReturnType<typeof createApp>) {
-  const response = await postJson(
-    app,
-    "/api/event-types",
-    { title: "Звонок 30 минут", durationMinutes: 30 },
-    authorized,
-  );
-  expect(response.status).toBe(201);
-  return (await response.json()) as { id: string; title: string };
-}
+import {
+  authorizedHeaders as authorized,
+  cleanupTempDirs,
+  createEventType,
+  createMutableClock,
+  createTestApp,
+  postJson,
+  request,
+  TEST_SECRET as SECRET,
+  type TestApp,
+} from "./testHarness";
 
 async function createBooking(
-  app: ReturnType<typeof createApp>,
+  app: TestApp,
   input: {
     eventTypeId: string;
     startAt: string;
@@ -106,9 +38,7 @@ async function createBooking(
 }
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  cleanupTempDirs();
 });
 
 describe("GET /api/host/bookings", () => {
@@ -343,6 +273,30 @@ describe("failed host auth rate limiting", () => {
     expect(unblocked.status).toBe(200);
   });
 
+  test("counts malformed-body protected requests as failed attempts", async () => {
+    const { app } = createTestApp();
+    const headers = { "x-forwarded-for": "203.0.113.16" };
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const response = await postJson(app, "/api/event-types", "{", {
+        ...headers,
+        authorization: "Bearer wrong",
+      });
+      expect(response.status).toBe(401);
+    }
+
+    const blocked = await postJson(
+      app,
+      "/api/event-types",
+      { title: "Звонок", durationMinutes: 30 },
+      { ...headers, authorization: `Bearer ${SECRET}` },
+    );
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toMatchObject({
+      error: { code: "TOO_MANY_ATTEMPTS" },
+    });
+  });
+
   test("counts missing authorization headers as failed attempts", async () => {
     const { app } = createTestApp();
     const headers = { "x-forwarded-for": "203.0.113.11" };
@@ -427,31 +381,38 @@ describe("failed host auth rate limiting", () => {
 });
 
 describe("listUpcomingBookings storage errors", () => {
-  test("maps SQLITE_BUSY to 503 STORAGE_BUSY", () => {
-    const busyError = Object.assign(new Error("database is locked"), {
-      code: "SQLITE_BUSY",
-    });
-    const fakeDb = {
-      query() {
-        return {
-          all() {
-            throw busyError;
-          },
-        };
-      },
-    } as unknown as Database;
-
-    expect(() =>
-      listUpcomingBookings(fakeDb, {
-        now: () => new Date("2026-12-16T09:55:00.000Z"),
+  test("maps SQLITE_BUSY and busy snapshots to 503 STORAGE_BUSY", () => {
+    const busyErrors = [
+      Object.assign(new Error("database is locked"), {
+        code: "SQLITE_BUSY",
       }),
-    ).toThrow();
-    try {
-      listUpcomingBookings(fakeDb, {
-        now: () => new Date("2026-12-16T09:55:00.000Z"),
-      });
-    } catch (error) {
-      expect(error).toMatchObject({
+      Object.assign(new Error("database is locked"), {
+        code: "SQLITE_BUSY_SNAPSHOT",
+        errno: 517,
+      }),
+      Object.assign(new Error("database is locked"), { errno: 5 }),
+    ];
+
+    for (const busyError of busyErrors) {
+      const fakeDb = {
+        query() {
+          return {
+            all() {
+              throw busyError;
+            },
+          };
+        },
+      } as unknown as Database;
+
+      let caught: unknown;
+      try {
+        listUpcomingBookings(fakeDb, {
+          now: () => new Date("2026-12-16T09:55:00.000Z"),
+        });
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toMatchObject({
         status: 503,
         code: "STORAGE_BUSY",
         message: "Сервис временно недоступен. Попробуйте ещё раз.",

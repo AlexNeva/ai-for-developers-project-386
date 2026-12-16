@@ -1,15 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { render } from "@testing-library/react";
+import { createQueryClient } from "@/lib/queryClient";
 import { createAppRouter } from "@/router";
 
 export function renderTestApp(initialPath = "/") {
-  const queryClient = new QueryClient({
-    defaultOptions: {
-      queries: { retry: false },
-      mutations: { retry: false },
-    },
-  });
+  const queryClient = createQueryClient({ retry: false });
   const router = createAppRouter(
     createMemoryHistory({ initialEntries: [initialPath] }),
   );

@@ -1,24 +1,16 @@
-import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createApp } from "./app";
 import type { Clock } from "./clock";
 import {
-  defaultWorkingHours,
-  type HostConfig,
-  type WorkingHours,
-  type WorkingInterval,
-} from "./config";
-
-const tempDirs: string[] = [];
-const SECRET = "s".repeat(32);
-const authorized = { authorization: `Bearer ${SECRET}` };
-
-const fixedClock: Clock = {
-  now: () => new Date("2026-12-16T09:55:00.000Z"),
-};
+  cleanupTempDirs,
+  createEventType,
+  createTestApp,
+  getSlots as fetchSlots,
+  parseError as parseErrorEnvelope,
+  request,
+  seedBooking,
+  type TestApp,
+  workingHours,
+} from "./testHarness";
 
 interface Slot {
   startAt: string;
@@ -30,123 +22,16 @@ interface SlotsBody {
   slots: Slot[];
 }
 
-function createTestApp(
-  options: { clock?: Clock; config?: Partial<HostConfig> } = {},
-) {
-  const dir = mkdtempSync(join(tmpdir(), "callme-slots-test-"));
-  tempDirs.push(dir);
-  const databasePath = join(dir, "callme.sqlite");
-  const app = createApp({
-    config: {
-      timezone: "Europe/Moscow",
-      workingHours: defaultWorkingHours(),
-      secret: SECRET,
-      ...options.config,
-    },
-    clock: options.clock ?? fixedClock,
-    databasePath,
-  });
-  return { app, databasePath };
-}
-
-function request(
-  app: ReturnType<typeof createApp>,
-  path: string,
-  init?: RequestInit,
-) {
-  return app.handle(new Request(`http://localhost${path}`, init));
-}
-
-async function createEventType(
-  app: ReturnType<typeof createApp>,
-  durationMinutes: number,
-  title = `Звонок ${durationMinutes} минут`,
-) {
-  const response = await request(app, "/api/event-types", {
-    method: "POST",
-    headers: { "content-type": "application/json", ...authorized },
-    body: JSON.stringify({ title, durationMinutes }),
-  });
-  expect(response.status).toBe(201);
-  return (await response.json()) as { id: string };
-}
-
-function seedBooking(
-  databasePath: string,
-  options: {
-    id?: string;
-    eventTypeId: string;
-    startAt: string;
-    endAt: string;
-  },
-) {
-  const db = new Database(databasePath);
-  try {
-    db.run(
-      `INSERT INTO bookings (id, event_type_id, start_at, end_at, guest_name, guest_email, guest_note, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        options.id ?? crypto.randomUUID(),
-        options.eventTypeId,
-        options.startAt,
-        options.endAt,
-        "Гость",
-        "guest@example.com",
-        null,
-        "2026-12-16T09:00:00.000Z",
-      ],
-    );
-  } finally {
-    db.close();
-  }
-}
-
-async function getSlots(
-  app: ReturnType<typeof createApp>,
-  eventTypeId: string,
-  query = "",
-) {
-  const response = await request(
-    app,
-    `/api/event-types/${eventTypeId}/slots${query}`,
-  );
-  expect(response.status).toBe(200);
-  return (await response.json()) as SlotsBody;
-}
-
-function workingHours(
-  overrides: Partial<Record<keyof WorkingHours, WorkingInterval[]>>,
-): WorkingHours {
-  return {
-    monday: [],
-    tuesday: [],
-    wednesday: [],
-    thursday: [],
-    friday: [],
-    saturday: [],
-    sunday: [],
-    ...overrides,
-  };
+async function getSlots(app: TestApp, eventTypeId: string, query = "") {
+  return (await fetchSlots(app, eventTypeId, query)) as SlotsBody;
 }
 
 function last<T>(items: T[]): T | undefined {
   return items[items.length - 1];
 }
 
-function parseErrorEnvelope(body: unknown) {
-  return body as {
-    error: {
-      code: string;
-      message: string;
-      details?: Array<{ field: string; message: string }>;
-    };
-  };
-}
-
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  cleanupTempDirs();
 });
 
 describe("GET /api/event-types/:eventTypeId/slots", () => {
@@ -650,7 +535,7 @@ describe("DST handling", () => {
     ]);
   });
 
-  test("fall back: grid and duration stay in real UTC across the repeated hour", async () => {
+  test("fall back: skips later repeated-hour starts while keeping realtime grid and durations", async () => {
     const { app } = createTestApp({
       clock: { now: () => new Date("2026-11-01T04:00:00.000Z") },
       config: {
@@ -666,24 +551,57 @@ describe("DST handling", () => {
       await getSlots(app, eventType.id, "?from=2026-11-01&to=2026-11-01")
     ).slots;
 
-    expect(slots.map((slot) => slot.startAt)).toEqual([
+    const starts = slots.map((slot) => slot.startAt);
+    // 01:00-01:45 America/New_York occurs twice; only the earlier EDT
+    // occurrence (05:00-05:45Z) is generated. The repeated EST starts at
+    // 06:00-06:45Z are skipped; 02:00 EST (07:00Z) remains on the UTC grid.
+    expect(starts).toEqual([
       "2026-11-01T05:00:00.000Z",
       "2026-11-01T05:15:00.000Z",
       "2026-11-01T05:30:00.000Z",
       "2026-11-01T05:45:00.000Z",
-      "2026-11-01T06:00:00.000Z",
-      "2026-11-01T06:15:00.000Z",
-      "2026-11-01T06:30:00.000Z",
-      "2026-11-01T06:45:00.000Z",
       "2026-11-01T07:00:00.000Z",
     ]);
-    expect(new Set(slots.map((slot) => slot.startAt)).size).toBe(slots.length);
+    expect(starts).not.toContain("2026-11-01T06:00:00.000Z");
+    expect(new Set(starts).size).toBe(starts.length);
     expect(
       new Set(slots.map((slot) => `${slot.startAt}|${slot.endAt}`)).size,
     ).toBe(slots.length);
     for (const slot of slots) {
       expect(Date.parse(slot.endAt) - Date.parse(slot.startAt)).toBe(
         60 * 60_000,
+      );
+    }
+  });
+
+  test("fall back: 30-minute grid across the repeated hour has no duplicates", async () => {
+    const { app } = createTestApp({
+      clock: { now: () => new Date("2026-11-01T04:00:00.000Z") },
+      config: {
+        timezone: "America/New_York",
+        workingHours: workingHours({
+          sunday: [{ start: "01:00", end: "03:00" }],
+        }),
+      },
+    });
+    const eventType = await createEventType(app, 30);
+
+    const slots = (
+      await getSlots(app, eventType.id, "?from=2026-11-01&to=2026-11-01")
+    ).slots;
+
+    expect(slots.map((slot) => slot.startAt)).toEqual([
+      "2026-11-01T05:00:00.000Z",
+      "2026-11-01T05:15:00.000Z",
+      "2026-11-01T05:30:00.000Z",
+      "2026-11-01T05:45:00.000Z",
+      "2026-11-01T07:00:00.000Z",
+      "2026-11-01T07:15:00.000Z",
+      "2026-11-01T07:30:00.000Z",
+    ]);
+    for (const slot of slots) {
+      expect(Date.parse(slot.endAt) - Date.parse(slot.startAt)).toBe(
+        30 * 60_000,
       );
     }
   });

@@ -45,29 +45,26 @@ export class ConfigError extends Error {
   }
 }
 
+function buildWorkingHours(
+  intervalsFor: (weekday: Weekday) => WorkingInterval[],
+): WorkingHours {
+  const workingHours = {} as WorkingHours;
+  for (const weekday of WEEKDAYS) {
+    workingHours[weekday] = intervalsFor(weekday);
+  }
+  return workingHours;
+}
+
 export function defaultWorkingHours(): WorkingHours {
-  const weekday = [{ start: "09:00", end: "18:00" }];
-  return {
-    monday: [...weekday],
-    tuesday: [...weekday],
-    wednesday: [...weekday],
-    thursday: [...weekday],
-    friday: [...weekday],
-    saturday: [],
-    sunday: [],
-  };
+  return buildWorkingHours((weekday) =>
+    weekday === "saturday" || weekday === "sunday"
+      ? []
+      : [{ start: "09:00", end: "18:00" }],
+  );
 }
 
 function emptyWorkingHours(): WorkingHours {
-  return {
-    monday: [],
-    tuesday: [],
-    wednesday: [],
-    thursday: [],
-    friday: [],
-    saturday: [],
-    sunday: [],
-  };
+  return buildWorkingHours(() => []);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

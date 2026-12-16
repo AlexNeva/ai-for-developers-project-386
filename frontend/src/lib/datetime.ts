@@ -33,6 +33,87 @@ function formatLocalDateParts({ year, month, day }: LocalDateParts): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+function utcMsFromParts(
+  year: number,
+  month: number,
+  day: number,
+  hour = 0,
+  minute = 0,
+  second = 0,
+): number {
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  date.setUTCHours(hour, minute, second, 0);
+  return date.getTime();
+}
+
+function wallClockMs(instantMs: number, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(instantMs));
+
+  const values: Record<string, number> = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      values[part.type] = Number(part.value);
+    }
+  }
+  return utcMsFromParts(
+    values.year ?? 0,
+    values.month ?? 0,
+    values.day ?? 0,
+    values.hour ?? 0,
+    values.minute ?? 0,
+    values.second ?? 0,
+  );
+}
+
+function zoneOffsetMs(instantMs: number, timeZone: string): number {
+  const wholeSecond = Math.floor(instantMs / 1000) * 1000;
+  return wallClockMs(wholeSecond, timeZone) - wholeSecond;
+}
+
+/**
+ * Returns an instant inside the given host-local date (local noon by default)
+ * so timezone offsets can be rendered for the displayed day across DST changes.
+ */
+export function hostLocalDateInstant(
+  value: string,
+  timeZone: string,
+  hour = 12,
+  minute = 0,
+): Date {
+  const { year, month, day } = parseLocalDate(value);
+  const wallMs = utcMsFromParts(year, month, day, hour, minute);
+  const offsets = new Set<number>();
+  for (const deltaHours of [-24, -12, 0, 12, 24]) {
+    offsets.add(zoneOffsetMs(wallMs + deltaHours * 60 * 60_000, timeZone));
+  }
+
+  const candidates: number[] = [];
+  for (const offset of offsets) {
+    const instantMs = wallMs - offset;
+    if (
+      zoneOffsetMs(instantMs, timeZone) === offset &&
+      wallClockMs(instantMs, timeZone) === wallMs
+    ) {
+      candidates.push(instantMs);
+    }
+  }
+
+  if (candidates.length > 0) {
+    return new Date(Math.min(...candidates));
+  }
+  return new Date(wallMs - zoneOffsetMs(wallMs, timeZone));
+}
+
 export function hostLocalDate(
   instant: Date | string,
   timeZone: string,
@@ -136,12 +217,13 @@ export function formatHostTime(instant: string, timeZone: string): string {
 
 export function formatUtcOffset(
   timeZone: string,
-  instant: Date = new Date(),
+  instant: Date | string = new Date(),
 ): string {
+  const date = typeof instant === "string" ? new Date(instant) : instant;
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     timeZoneName: "longOffset",
-  }).formatToParts(instant);
+  }).formatToParts(date);
   const zoneName =
     parts.find((part) => part.type === "timeZoneName")?.value ?? "GMT";
 
@@ -165,4 +247,11 @@ export function formatUtcOffset(
   return minutes === 0
     ? `UTC${sign}${hours}`
     : `UTC${sign}${hours}:${String(minutes).padStart(2, "0")}`;
+}
+
+export function hostTimezoneLabel(
+  timeZone: string,
+  instant: Date | string = new Date(),
+): string {
+  return `Время указано в часовом поясе Хоста: ${timeZone} (${formatUtcOffset(timeZone, instant)})`;
 }

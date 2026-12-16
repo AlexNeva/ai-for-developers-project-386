@@ -1,7 +1,13 @@
 import type { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import type { Clock } from "./clock";
-import { AppError, type ErrorDetail, FIXED_ERROR_MESSAGES } from "./errors";
+import {
+  AppError,
+  type ErrorDetail,
+  isStorageBusyError,
+  slotConflictError,
+  storageBusyError,
+} from "./errors";
 
 export interface Booking {
   id: string;
@@ -39,7 +45,7 @@ const MAX_GUEST_EMAIL_LENGTH = 254;
 const MAX_GUEST_NOTE_LENGTH = 500;
 
 const UTC_ISO_PATTERN =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?Z$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function parseUtcIsoMs(value: string): number | null {
@@ -194,46 +200,19 @@ export function validateCreateBookingInput(
   };
 }
 
-function sqliteErrorInfo(error: unknown): {
-  code: string | null;
-  errno: number | null;
-  message: string;
-} {
+function isBookingOverlapError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) {
-    return { code: null, errno: null, message: String(error) };
+    return String(error).includes("BOOKING_OVERLAP");
   }
-
   const { code, errno, message } = error as {
     code?: unknown;
     errno?: unknown;
     message?: unknown;
   };
-
-  return {
-    code: typeof code === "string" ? code : null,
-    errno: typeof errno === "number" ? errno : null,
-    message: typeof message === "string" ? message : "",
-  };
-}
-
-export function isStorageBusyError(error: unknown): boolean {
-  const { code, errno, message } = sqliteErrorInfo(error);
-  return (
-    code === "SQLITE_BUSY" ||
-    code === "SQLITE_BUSY_SNAPSHOT" ||
-    errno === 5 ||
-    errno === 517 ||
-    message.includes("SQLITE_BUSY") ||
-    message.includes("database is locked")
-  );
-}
-
-function isBookingOverlapError(error: unknown): boolean {
-  const { code, errno, message } = sqliteErrorInfo(error);
   return (
     code === "SQLITE_CONSTRAINT_TRIGGER" ||
     errno === 1811 ||
-    message.includes("BOOKING_OVERLAP")
+    (typeof message === "string" && message.includes("BOOKING_OVERLAP"))
   );
 }
 
@@ -258,6 +237,8 @@ export function insertBooking(
   };
 
   const insert = db.transaction(() => {
+    // Application pre-check keeps the normal conflict path readable; the
+    // BEFORE INSERT trigger remains the last line of defence against overlap.
     const overlap = db
       .query(
         `SELECT 1 AS found
@@ -269,11 +250,7 @@ export function insertBooking(
       .get(booking.endAt, booking.startAt) as { found: number } | null;
 
     if (overlap) {
-      throw new AppError(
-        409,
-        "SLOT_CONFLICT",
-        FIXED_ERROR_MESSAGES.SLOT_CONFLICT,
-      );
+      throw slotConflictError();
     }
 
     db.run(
@@ -300,18 +277,10 @@ export function insertBooking(
       throw error;
     }
     if (isStorageBusyError(error)) {
-      throw new AppError(
-        503,
-        "STORAGE_BUSY",
-        FIXED_ERROR_MESSAGES.STORAGE_BUSY,
-      );
+      throw storageBusyError();
     }
     if (isBookingOverlapError(error)) {
-      throw new AppError(
-        409,
-        "SLOT_CONFLICT",
-        FIXED_ERROR_MESSAGES.SLOT_CONFLICT,
-      );
+      throw slotConflictError();
     }
     throw error;
   }
@@ -339,11 +308,7 @@ export function listUpcomingBookings(db: Database, clock: Clock): Booking[] {
       .all(now) as Booking[];
   } catch (error) {
     if (isStorageBusyError(error)) {
-      throw new AppError(
-        503,
-        "STORAGE_BUSY",
-        FIXED_ERROR_MESSAGES.STORAGE_BUSY,
-      );
+      throw storageBusyError();
     }
     throw error;
   }

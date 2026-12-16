@@ -7,18 +7,19 @@ import {
   MousePointerClick,
 } from "lucide-react";
 import { listEventTypesOptions } from "@/api/generated/@tanstack/react-query.gen";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { LoadError } from "@/components/LoadError";
+import { buttonVariants } from "@/components/ui/button";
 import { formatDuration } from "@/lib/format";
 
 const steps = [
   {
     icon: CalendarClock,
     title: "Хост публикует слоты",
-    text: "Хост указывает время, когда готов принять звонок.",
+    text: "Хост создаёт типы событий, а свободные слоты рассчитываются по рабочим часам.",
   },
   {
     icon: MousePointerClick,
-    title: "Гость выбирает время",
+    title: "Гость выбирает слот",
     text: "Гость занимает свободный слот.",
   },
   {
@@ -29,7 +30,7 @@ const steps = [
 ];
 
 function HomePage() {
-  const { data, isPending, isError, isFetching, refetch } = useQuery(
+  const { data, isPending, isError, isFetching, error, refetch } = useQuery(
     listEventTypesOptions(),
   );
   const eventTypes = data?.items ?? [];
@@ -38,17 +39,17 @@ function HomePage() {
     <>
       <section className="mx-auto w-full max-w-3xl px-4 pt-16 pb-12 text-center sm:px-6 sm:pt-24">
         <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-          Записаться на звонок — в пару кликов
+          Забронировать слот — в пару кликов
         </h1>
         <p className="mt-6 text-lg text-muted-foreground">
-          Хост публикует свободные слоты, гость выбирает удобное время — и
+          Хост публикует свободные слоты, гость выбирает удобный слот — и
           бронирование готово. Никакой переписки ради уточнения времени.
         </p>
         <a
           href="#event-types"
           className={buttonVariants({ size: "lg", className: "mt-8" })}
         >
-          Записаться на звонок
+          Выбрать тип события
         </a>
       </section>
 
@@ -57,7 +58,7 @@ function HomePage() {
         className="mx-auto w-full max-w-4xl px-4 py-8 sm:px-6"
       >
         <h2 className="text-center text-3xl font-semibold tracking-tight">
-          Выберите тип звонка
+          Выберите тип события
         </h2>
 
         <div className="mt-8">
@@ -66,20 +67,12 @@ function HomePage() {
               Загрузка...
             </p>
           ) : isError ? (
-            <div
-              role="alert"
-              className="flex flex-col items-center gap-4 rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center"
-            >
-              <p>Не удалось загрузить данные. Попробуйте ещё раз.</p>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isFetching}
-                onClick={() => void refetch()}
-              >
-                Повторить
-              </Button>
-            </div>
+            <LoadError
+              error={error}
+              onRetry={() => void refetch()}
+              isRetrying={isFetching}
+              className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-center"
+            />
           ) : eventTypes.length === 0 ? (
             <p className="text-center text-muted-foreground">
               Пока нет доступных типов событий.

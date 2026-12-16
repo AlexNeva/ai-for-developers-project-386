@@ -22,13 +22,13 @@ const MIN_DURATION_MINUTES = 15;
 const MAX_DURATION_MINUTES = 240;
 const DURATION_STEP_MINUTES = 15;
 
-export type ValidationResult =
+export type CreateEventTypeValidationResult =
   | { ok: true; value: Required<CreateEventTypeInput> }
   | { ok: false; details: ErrorDetail[] };
 
 export function validateCreateEventTypeInput(
   input: CreateEventTypeInput,
-): ValidationResult {
+): CreateEventTypeValidationResult {
   const details: ErrorDetail[] = [];
 
   const title = typeof input.title === "string" ? input.title.trim() : "";
@@ -105,31 +105,27 @@ export function insertEventType(
   return eventType;
 }
 
-interface EventTypeRow {
-  id: string;
-  title: string;
-  description: string;
-  durationMinutes: number;
-}
+const EVENT_TYPE_COLUMNS =
+  "id, title, description, duration_minutes AS durationMinutes";
 
 export function listEventTypes(db: Database): EventType[] {
   return db
     .query(
-      `SELECT id, title, description, duration_minutes AS durationMinutes
+      `SELECT ${EVENT_TYPE_COLUMNS}
          FROM event_types
         ORDER BY created_at ASC, id ASC`,
     )
-    .all() as EventTypeRow[];
+    .all() as EventType[];
 }
 
 export function findEventType(db: Database, id: string): EventType | null {
   const row = db
     .query(
-      `SELECT id, title, description, duration_minutes AS durationMinutes
+      `SELECT ${EVENT_TYPE_COLUMNS}
          FROM event_types
         WHERE id = ?`,
     )
-    .get(id) as EventTypeRow | null;
+    .get(id) as EventType | null;
 
   return row ?? null;
 }

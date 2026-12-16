@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -417,7 +417,9 @@ describe("/book/$eventTypeId", () => {
     await renderBooking();
 
     await screen.findByRole("button", { name: "13:00" });
-    const submit = screen.getByRole("button", { name: "Подтвердить запись" });
+    const submit = screen.getByRole("button", {
+      name: "Подтвердить бронирование",
+    });
     expect(submit).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "13:00" }));
@@ -485,7 +487,7 @@ describe("/book/$eventTypeId", () => {
     await chooseSlotAndFillForm(user, { name: " ", email: "bad-email" });
 
     await user.click(
-      screen.getByRole("button", { name: "Подтвердить запись" }),
+      screen.getByRole("button", { name: "Подтвердить бронирование" }),
     );
 
     expect(
@@ -544,7 +546,7 @@ describe("/book/$eventTypeId", () => {
     expect(slotsRequests).toBe(1);
 
     await user.click(
-      screen.getByRole("button", { name: "Подтвердить запись" }),
+      screen.getByRole("button", { name: "Подтвердить бронирование" }),
     );
 
     expect(
@@ -561,7 +563,7 @@ describe("/book/$eventTypeId", () => {
       "false",
     );
     expect(
-      screen.getByRole("button", { name: "Подтвердить запись" }),
+      screen.getByRole("button", { name: "Подтвердить бронирование" }),
     ).toBeDisabled();
     expect(screen.getByLabelText("Имя")).toHaveValue("Иван Петров");
     expect(screen.getByLabelText("Email")).toHaveValue("ivan@example.com");
@@ -593,7 +595,7 @@ describe("/book/$eventTypeId", () => {
     await chooseSlotAndFillForm(user);
 
     await user.click(
-      screen.getByRole("button", { name: "Подтвердить запись" }),
+      screen.getByRole("button", { name: "Подтвердить бронирование" }),
     );
 
     expect(
@@ -634,7 +636,7 @@ describe("/book/$eventTypeId", () => {
     await chooseSlotAndFillForm(user, { note: "" });
 
     await user.click(
-      screen.getByRole("button", { name: "Подтвердить запись" }),
+      screen.getByRole("button", { name: "Подтвердить бронирование" }),
     );
     expect(
       await screen.findByText(
@@ -643,7 +645,7 @@ describe("/book/$eventTypeId", () => {
     ).toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: "Подтвердить запись" }),
+      screen.getByRole("button", { name: "Подтвердить бронирование" }),
     );
     expect(
       await screen.findByRole("heading", { name: "Вы записаны!" }),
@@ -674,7 +676,7 @@ describe("/book/$eventTypeId", () => {
     await renderBooking();
     await chooseSlotAndFillForm(user);
     await user.click(
-      screen.getByRole("button", { name: "Подтвердить запись" }),
+      screen.getByRole("button", { name: "Подтвердить бронирование" }),
     );
     expect(
       await screen.findByRole("heading", { name: "Вы записаны!" }),
@@ -716,10 +718,25 @@ describe("/book/$eventTypeId", () => {
     ).toHaveLength(1);
   });
 
-  it("refetches slots when the page regains focus", async () => {
-    const { requests } = mockBookingApi();
+  it("refetches fresh slots on window focus and removes a slot occupied elsewhere", async () => {
+    let occupied = false;
+    const occupiedStartAt = "2026-12-16T10:00:00.000Z";
+    const { requests } = mockBookingApi({
+      slots: (_request, { from }) => {
+        const date = from ?? HOST_TODAY;
+        const all = slotsByDate[date] ?? [];
+        return jsonResponse({
+          timezone: TIMEZONE,
+          slots: occupied
+            ? all.filter((slot) => slot.startAt !== occupiedStartAt)
+            : all,
+        });
+      },
+    });
     await renderBooking();
-    await screen.findByRole("button", { name: "13:00" });
+    expect(
+      await screen.findByRole("button", { name: "13:00" }),
+    ).toBeInTheDocument();
     const slotRequests = () =>
       requests.filter(
         (request) =>
@@ -727,11 +744,143 @@ describe("/book/$eventTypeId", () => {
       );
     expect(slotRequests()).toHaveLength(1);
 
+    occupied = true;
     window.dispatchEvent(new Event("visibilitychange"));
 
     await waitFor(() => {
       expect(slotRequests().length).toBeGreaterThanOrEqual(2);
     });
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: "13:00" }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: "17:30" })).toBeInTheDocument();
+  });
+
+  it("groups multi-day slots under visible host-timezone day headings", async () => {
+    const multiDaySlots = [
+      {
+        startAt: "2026-12-16T10:00:00.000Z",
+        endAt: "2026-12-16T10:30:00.000Z",
+      },
+      {
+        startAt: "2026-12-17T06:00:00.000Z",
+        endAt: "2026-12-17T06:30:00.000Z",
+      },
+      {
+        startAt: "2026-12-17T06:30:00.000Z",
+        endAt: "2026-12-17T07:00:00.000Z",
+      },
+    ];
+    mockBookingApi({
+      slots: () => jsonResponse({ timezone: TIMEZONE, slots: multiDaySlots }),
+    });
+    await renderBooking();
+
+    const secondHeading = await screen.findByRole("heading", {
+      name: "17 декабря 2026",
+    });
+    const firstHeading = screen.getByRole("heading", {
+      name: "16 декабря 2026",
+    });
+    const firstGroup = firstHeading.closest("section");
+    const secondGroup = secondHeading.closest("section");
+    expect(firstGroup).not.toBeNull();
+    expect(secondGroup).not.toBeNull();
+    if (!firstGroup || !secondGroup) {
+      return;
+    }
+
+    expect(
+      within(firstGroup).getByRole("button", { name: "13:00" }),
+    ).toBeInTheDocument();
+    expect(
+      within(firstGroup).queryByRole("button", { name: "09:00" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(secondGroup).getByRole("button", { name: "09:00" }),
+    ).toBeInTheDocument();
+    expect(
+      within(secondGroup).getByRole("button", { name: "09:30" }),
+    ).toBeInTheDocument();
+    expect(
+      within(secondGroup).queryByRole("button", { name: "13:00" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("renders the host UTC offset for the selected date across DST", async () => {
+    vi.setSystemTime(new Date("2026-10-25T12:00:00.000Z"));
+    mockBookingApi({
+      hostConfig: { timezone: "America/New_York" },
+      slots: () => jsonResponse({ timezone: "America/New_York", slots: [] }),
+    });
+    const user = userEvent.setup();
+    await renderBooking();
+
+    expect(
+      await screen.findByText(
+        "Время указано в часовом поясе Хоста: America/New_York (UTC-4)",
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "2 ноября 2026" }));
+    expect(
+      await screen.findByText(
+        "Время указано в часовом поясе Хоста: America/New_York (UTC-5)",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("maps rate-limit errors on booking submit", async () => {
+    mockBookingApi({
+      booking: () =>
+        jsonResponse(
+          {
+            error: {
+              code: "TOO_MANY_ATTEMPTS",
+              message: "Слишком много неудачных попыток. Попробуйте позже.",
+            },
+          },
+          429,
+        ),
+    });
+    const user = userEvent.setup();
+    await renderBooking();
+    await chooseSlotAndFillForm(user);
+
+    await user.click(
+      screen.getByRole("button", { name: "Подтвердить бронирование" }),
+    );
+
+    expect(
+      await screen.findByText(
+        "Слишком много неудачных попыток. Попробуйте позже.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Вы записаны!")).not.toBeInTheDocument();
+  });
+
+  it("maps storage-busy errors when slots fail to load", async () => {
+    mockBookingApi({
+      slots: () =>
+        jsonResponse(
+          {
+            error: {
+              code: "STORAGE_BUSY",
+              message: "Сервис временно недоступен. Попробуйте ещё раз.",
+            },
+          },
+          503,
+        ),
+    });
+    await renderBooking();
+
+    expect(
+      await screen.findByText(
+        "Сервис временно недоступен. Попробуйте ещё раз.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("computes the 14-day window from host-local today across year boundaries", async () => {

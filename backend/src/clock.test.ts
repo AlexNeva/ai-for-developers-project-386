@@ -1,48 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import {
-  type Clock,
-  hostLocalDate,
-  hostLocalDateParts,
-  hostToday,
-  systemClock,
-} from "./clock";
+import { systemClock } from "./clock";
+import { hostLocalDateParts } from "./hostTime";
 
-function fixedClock(iso: string): Clock {
-  const instant = new Date(iso);
-  return { now: () => instant };
-}
-
-describe("host-local date helpers", () => {
-  test("converts the UTC instant into the host time zone date", () => {
-    const instant = new Date("2026-12-16T22:30:00.000Z");
-
-    expect(hostLocalDate(instant, "Europe/Moscow")).toBe("2026-12-17");
-    expect(hostLocalDate(instant, "UTC")).toBe("2026-12-16");
-    expect(hostLocalDate(instant, "America/Los_Angeles")).toBe("2026-12-16");
-    expect(hostLocalDate(instant, "Asia/Tokyo")).toBe("2026-12-17");
-  });
-
-  test("handles year boundaries and zero-padded parts", () => {
-    const instant = new Date("2026-01-01T00:30:00.000Z");
-
-    expect(hostLocalDate(instant, "America/New_York")).toBe("2025-12-31");
-    expect(hostLocalDateParts(instant, "Europe/Moscow")).toEqual({
-      year: 2026,
-      month: 1,
-      day: 1,
-    });
-    expect(hostLocalDate(new Date("2026-03-05T12:00:00.000Z"), "UTC")).toBe(
-      "2026-03-05",
-    );
-  });
-
-  test("hostToday uses the injected clock instead of the global Date", () => {
-    const clock = fixedClock("2026-12-16T22:30:00.000Z");
-
-    expect(hostToday(clock, "Europe/Moscow")).toBe("2026-12-17");
-    expect(hostToday(clock, "UTC")).toBe("2026-12-16");
-  });
-
+describe("clock", () => {
   test("systemClock returns the current date", () => {
     const before = Date.now();
     const now = systemClock.now();
@@ -51,5 +11,49 @@ describe("host-local date helpers", () => {
     expect(now).toBeInstanceOf(Date);
     expect(now.getTime()).toBeGreaterThanOrEqual(before);
     expect(now.getTime()).toBeLessThanOrEqual(after);
+  });
+});
+
+describe("host-local date helpers", () => {
+  test("converts the UTC instant into host time zone date parts", () => {
+    const instant = new Date("2026-12-16T22:30:00.000Z");
+
+    expect(hostLocalDateParts(instant, "Europe/Moscow")).toEqual({
+      year: 2026,
+      month: 12,
+      day: 17,
+    });
+    expect(hostLocalDateParts(instant, "UTC")).toEqual({
+      year: 2026,
+      month: 12,
+      day: 16,
+    });
+    expect(hostLocalDateParts(instant, "America/Los_Angeles")).toEqual({
+      year: 2026,
+      month: 12,
+      day: 16,
+    });
+    expect(hostLocalDateParts(instant, "Asia/Tokyo")).toEqual({
+      year: 2026,
+      month: 12,
+      day: 17,
+    });
+  });
+
+  test("handles year boundaries and zero-padded parts", () => {
+    const instant = new Date("2026-01-01T00:30:00.000Z");
+
+    expect(hostLocalDateParts(instant, "America/New_York")).toEqual({
+      year: 2025,
+      month: 12,
+      day: 31,
+    });
+    expect(
+      hostLocalDateParts(new Date("2026-03-05T12:00:00.000Z"), "UTC"),
+    ).toEqual({
+      year: 2026,
+      month: 3,
+      day: 5,
+    });
   });
 });

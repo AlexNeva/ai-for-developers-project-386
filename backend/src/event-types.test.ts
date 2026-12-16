@@ -1,67 +1,27 @@
+import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createApp } from "./app";
 import type { Clock } from "./clock";
-import { defaultWorkingHours, type HostConfig } from "./config";
-
-const tempDirs: string[] = [];
-const SECRET = "s".repeat(32);
-
-const fixedClock: Clock = {
-  now: () => new Date("2026-12-16T09:55:00.000Z"),
-};
-
-function createTestApp(
-  options: { clock?: Clock; config?: Partial<HostConfig> } = {},
-) {
-  const dir = mkdtempSync(join(tmpdir(), "callme-event-types-test-"));
-  tempDirs.push(dir);
-  const databasePath = join(dir, "callme.sqlite");
-  const app = createApp({
-    config: {
-      timezone: "Europe/Moscow",
-      workingHours: defaultWorkingHours(),
-      secret: SECRET,
-      ...options.config,
-    },
-    clock: options.clock ?? fixedClock,
-    databasePath,
-  });
-  return { app, databasePath };
-}
-
-function request(
-  app: ReturnType<typeof createApp>,
-  path: string,
-  init?: RequestInit,
-) {
-  return app.handle(new Request(`http://localhost${path}`, init));
-}
+import {
+  authorizedHeaders as authorized,
+  cleanupTempDirs,
+  createTestApp,
+  fixedClock,
+  postJson,
+  request,
+  type TestApp,
+} from "./testHarness";
 
 afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  cleanupTempDirs();
 });
 
 function postEventType(
-  app: ReturnType<typeof createApp>,
+  app: TestApp,
   body: unknown,
   headers: Record<string, string> = {},
 ) {
-  return request(app, "/api/event-types", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...headers,
-    },
-    body: typeof body === "string" ? body : JSON.stringify(body),
-  });
+  return postJson(app, "/api/event-types", body, headers);
 }
-
-const authorized = { authorization: `Bearer ${SECRET}` };
 
 describe("GET /api/host-config", () => {
   test("returns the host timezone", async () => {
@@ -225,7 +185,37 @@ describe("POST /api/event-types", () => {
     expect(await list.json()).toEqual({ items: [] });
   });
 
-  test("returns 422 VALIDATION_ERROR for malformed JSON", async () => {
+  test("maps SQLITE_BUSY during event type creation to 503 STORAGE_BUSY", async () => {
+    const { app, databasePath } = createTestApp({ busyTimeoutMs: 25 });
+    const locker = new Database(databasePath);
+    try {
+      locker.run("BEGIN IMMEDIATE");
+      const response = await postEventType(
+        app,
+        { title: "Звонок", durationMinutes: 30 },
+        authorized,
+      );
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({
+        error: {
+          code: "STORAGE_BUSY",
+          message: "Сервис временно недоступен. Попробуйте ещё раз.",
+        },
+      });
+      locker.run("ROLLBACK");
+    } finally {
+      locker.close();
+    }
+
+    const retry = await postEventType(
+      app,
+      { title: "Звонок", durationMinutes: 30 },
+      authorized,
+    );
+    expect(retry.status).toBe(201);
+  });
+
+  test("returns 422 VALIDATION_ERROR for malformed JSON with a valid secret", async () => {
     const { app } = createTestApp();
 
     const response = await postEventType(app, "{", authorized);
@@ -236,6 +226,26 @@ describe("POST /api/event-types", () => {
     };
     expect(body.error.code).toBe("VALIDATION_ERROR");
     expect(body.error.message.length).toBeGreaterThan(0);
+  });
+
+  test("checks authorization before parsing malformed JSON", async () => {
+    const { app } = createTestApp();
+
+    const unauthorizedCases: Array<Record<string, string>> = [
+      {},
+      { authorization: "Bearer wrong" },
+    ];
+    for (const headers of unauthorizedCases) {
+      const response = await postEventType(app, "{", headers);
+
+      expect(response.status).toBe(401);
+      expect(await response.json()).toEqual({
+        error: {
+          code: "UNAUTHORIZED",
+          message: "Требуется верный секрет Хоста.",
+        },
+      });
+    }
   });
 });
 
@@ -363,7 +373,7 @@ describe("OpenAPI contract", () => {
     paths: Record<string, Record<string, Operation>>;
   }
 
-  async function fetchSpec(app: ReturnType<typeof createApp>): Promise<Spec> {
+  async function fetchSpec(app: TestApp): Promise<Spec> {
     const response = await request(app, "/openapi/json");
     expect(response.status).toBe(200);
     return (await response.json()) as Spec;
