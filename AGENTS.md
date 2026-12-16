@@ -56,6 +56,8 @@ The pipeline is configured but no API endpoints or generated client exist yet. G
 
 Conventional Commits: `<type>(<scope>): <description>` — lowercase imperative description, scope optional for repo-wide changes. Scopes in use: `backend`, `frontend`, `dev` (tooling/env); types in use: `feat`, `fix`, `test`, `chore`, `docs`, `refactor`. Examples: `feat(backend): add Elysia app`, `chore(dev): migrate dev environment to mise`, `chore: ignore .DS_Store files`.
 
+The implementation commit references the ticket it closes, e.g. `feat: book a free slot (#12)`.
+
 ## Gotchas
 
 - Biome has separate root configs (`backend/biome.json`, `frontend/biome.json`) and must run inside each package dir — running it from the repo root over both fails on nested roots. This is why `hk.pkl` uses `subprojects`. Formatting is enforced by `biome check` (lint + format), not just `biome lint`. Vendored SVGs are exempt from the final-newline hook rule (`hk.pkl`).
